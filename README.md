@@ -71,21 +71,32 @@ Start-Process output/index.html
 
 ```
 Battery Racing/
+├── docs/                         # Formal engineering specifications & operator manuals
+│   ├── README.md                 # Complete documentation suite index
+│   ├── REGULATION_SPECIFICATION.md# FIA 2026 Power Unit & Aero regulation spec
+│   ├── PHYSICS_ENGINE.md         # Equations of motion, dual-node battery, PMP solver
+│   ├── CIRCUIT_REGISTRY.md       # Master 24-circuit calendar, elevation, air density
+│   └── WEB_HUB_USER_GUIDE.md     # Interactive Web Hub & Battle Studio manual
 ├── physics/                      # Core vehicle dynamics & physical models
-│   ├── aerodynamics.py           # Z-Mode / X-Mode aero maps, altitude air density ρ(h)
+│   ├── aero.py                   # Z-Mode / X-Mode aero maps, altitude air density ρ(h)
 │   ├── battery.py                # Dual-node electro-thermal, voltage sag, Li plating
 │   ├── constants.py              # FIA 2026 technical constants (400kW ICE, 350kW MGU-K)
 │   ├── engine.py                 # Combustion thermal efficiency & BSFC fuel flow
 │   ├── powertrain.py             # SiC inverter efficiency, torque blending, BBW regen
-│   └── teams.py                  # 2026 constructors & drivers database
+│   ├── teams.py                  # 2026 constructors & drivers database
+│   └── vehicle.py                # Vehicle mass, weight transfer, and geometry
 ├── simulation/                   # Numerical simulation & optimal control engines
+│   ├── driver_battle.py          # Sector-by-sector head-to-head tactical evaluator
 │   ├── energy_strategy.py        # Tactical styles (smart clipping, downcharging, MOM)
+│   ├── events.py                 # Telemetry event detector (cliffs, plating, tapers)
 │   ├── lap_sim.py                # Forward Euler numerical lap time & energy integrator
 │   ├── optimizer.py              # Pontryagin's Minimum Principle (PMP) optimal solver
 │   └── stint_sim.py              # Bayesian tire degradation & multi-lap stint wear
 ├── tracks/                       # 24 Grand Prix Circuit Registry
 │   ├── calendar.py               # Complete 2026 FIA World Championship calendar
 │   ├── circuits.py               # Closed 3D geometries, corner apexes, elevation profiles
+│   ├── monza.py                  # Autodromo Nazionale Monza template
+│   ├── spa.py                    # Circuit de Spa-Francorchamps template
 │   └── track.py                  # Geometric path interpolation & elevation curves
 ├── render/                       # Visualization & publication engines
 │   ├── animator.py               # 2D motion trail GIF/video renderer
@@ -105,6 +116,38 @@ Battery Racing/
 ├── run_engine.py                 # Unified CLI entrypoint
 └── test_sim.py                   # Verification suite & baseline benchmark tests
 ```
+
+---
+
+## 📚 Dedicated Technical Documentation
+
+For in-depth mathematical formulations, regulatory analyses, and operator guides:
+
+- 📋 **[FIA 2026 Regulation Specification](docs/REGULATION_SPECIFICATION.md):** Complete breakdown of Articles 5.4.1 (4.0 MJ buffer), 5.4.8 (Speed Taper curve), 5.4.9 (Manual Override Mode), Active Aerodynamics (Z/X Modes), and 2024 vs. 2026 comparison tables.
+- ⚡ **[Physics & Optimal Control Engine](docs/PHYSICS_ENGINE.md):** Formal derivations of 3D longitudinal dynamics, Molicel INR-21700-P45B electro-thermals, Butler-Volmer lithium plating kinetics ($\eta_{\text{plating}} < 0\text{ mV}$), SiC inverter maps, and Pontryagin Hamiltonian allocation.
+- 🏁 **[24-Circuit Championship Calendar Guide](docs/CIRCUIT_REGISTRY.md):** Full technical table of all 24 rounds with calibrated FIA lengths, full throttle %, barometric air density ($\rho$), and archetypal case studies (Monza, Spa, Mexico City, Zandvoort).
+- 🖥️ **[Unified Web Hub & Operator Manual](docs/WEB_HUB_USER_GUIDE.md):** Complete guide to the 60–144 FPS offline dashboard, offscreen canvas caching, Driver Battle Studio, live ECU tuning sandbox, 6-slide HD carousel generator, and 17-channel HIL dyno exporter.
+- 📑 **[Engineering Whitepaper: The 11.4s Paradox](briefings/technical_analysis.md):** Deep technical paper detailing the 2026 energy deficit, gear-downcharging thermodynamics, and the low-speed kinetic sensitivity law ($\frac{\partial T}{\partial E} \propto \frac{1}{v^3}$).
+
+---
+
+## 💻 CLI Flags & Execution Guide
+
+The unified CLI entrypoint `run_engine.py` supports comprehensive configuration:
+
+| Flag | Argument | Description | Example |
+| :--- | :--- | :--- | :--- |
+| `--track` | `<key>` | Select circuit by key (e.g. `monza`, `spa`, `silverstone`, `monaco`) | `--track monza` |
+| `--round` | `<int>` | Select circuit by championship round number (1 to 24) | `--round 16` |
+| `--all-tracks` | *(flag)* | Sequentially simulate all 24 Grand Prix circuits | `--all-tracks` |
+| `--optimize` | *(flag)* | Solve energy allocation using Pontryagin's Minimum Principle | `--track monza --optimize` |
+| `--stint` | `<laps>` | Run Bayesian quadratic tire degradation across Soft/Med/Hard compounds | `--track spa --stint 20` |
+| `--build-dataset`| *(flag)* | Recompute the master 24-race dataset in parallel across CPU cores | `--build-dataset` |
+| `--web-hub` | *(flag)* | Compile the production single-file Web Hub (`output/index.html`) | `--web-hub` |
+| `--open` | *(flag)* | Automatically open generated visualizations in your default browser | `--track monza --open` |
+| `--render-anim` | *(flag)* | Generate 2D animated motion trail GIF clip | `--track monza --render-anim` |
+| `--no-chart` | *(flag)* | Skip generating static matplotlib 4-panel telemetry PNG charts | `--all-tracks --no-chart` |
+| `--no-hud` | *(flag)* | Skip generating standalone single-circuit HTML5 HUD | `--track monza --no-hud` |
 
 ---
 
