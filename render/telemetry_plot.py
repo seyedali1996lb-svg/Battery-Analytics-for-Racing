@@ -97,10 +97,11 @@ def plot_telemetry_comparison(
 
     ax1.set_ylabel("Speed (km/h)", color=TEXT_COLOR, fontsize=11, fontweight="bold")
     ax1.set_title(
-        f"FIA 2026 POWER UNIT ENERGY CRISIS · {res_naive.circuit_name.upper()}\n"
+        f"FIA 2026 POWER UNIT ENERGY DEFICIT DYNAMICS · {res_naive.circuit_name.upper()}\n"
+        f"Forward Dynamics Simulation Output · Model Calibration (Not Constructor Telemetry)\n"
         f"Baseline: {res_base.lap_time_s:.2f}s  |  2026 Naive: {res_naive.lap_time_s:.2f}s (+{delta_naive_time:.2f}s)  |  "
         f"2026 Tactical: {res_tactical.lap_time_s:.2f}s (+{delta_tact_time:.2f}s)",
-        color=TEXT_COLOR, fontsize=13, fontweight="bold", pad=12
+        color=TEXT_COLOR, fontsize=12, fontweight="bold", pad=12
     )
     ax1.set_ylim(40, max(380.0, df_b["speed_kmh"].max() + 10))
     ax1.legend(loc="lower right", framealpha=0.85, facecolor=PANEL_BG, edgecolor=SPINE_COLOR, fontsize=9)

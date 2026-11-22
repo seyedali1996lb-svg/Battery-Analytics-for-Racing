@@ -45,12 +45,11 @@ INVERTER_EFFICIENCY_PEAK = 0.982 # Peak SiC inverter electrical efficiency (~6.5
 
 # FIA 2026 Article 5.4.8 Speed-Dependent Power Taper Boundaries (km/h)
 TAPER_START_SPEED_KMH = 290.0  # Below 290 km/h, MGU-K can deploy full 350 kW
-TAPER_MID_SPEED_KMH = 340.0    # At 340 km/h, P = 1800 - 5*340 = 100 kW
-TAPER_CUTOFF_SPEED_KMH = 345.0 # At 345 km/h, P = 6900 - 20*345 = 0 kW (pure ICE)
+TAPER_CUTOFF_SPEED_KMH = 355.0 # Tapers linearly from 350 kW @ 290 km/h to 0 kW @ 355 km/h
 
 # FIA 2026 Article 5.4.9 Manual Override Mode Boundaries (km/h)
-OVERRIDE_START_SPEED_KMH = 337.5 # Point where override formula (7100 - 20*v) exceeds 350 kW
-OVERRIDE_CUTOFF_SPEED_KMH = 355.0 # At 355 km/h, P = 7100 - 20*355 = 0 kW
+OVERRIDE_START_SPEED_KMH = 337.0 # Chaser retains full 350 kW boost up to 337 km/h
+OVERRIDE_CUTOFF_SPEED_KMH = 355.0 # Tapers from 350 kW @ 337 km/h to 0 kW @ 355 km/h
 
 # Active Aerodynamics Parameters (2026 Z-Mode vs X-Mode)
 # Z-Mode: High Downforce Mode (Corners & Braking)
@@ -58,7 +57,7 @@ OVERRIDE_CUTOFF_SPEED_KMH = 355.0 # At 355 km/h, P = 7100 - 20*355 = 0 kW
 AERO_Z_MODE_CDA = 1.15         # m^2 (Effective drag area in cornering Z-Mode)
 AERO_Z_MODE_CLA = 3.60         # m^2 (Effective downforce area in cornering Z-Mode)
 
-AERO_X_MODE_CDA = 0.52         # m^2 (~55% drag reduction on straights)
+AERO_X_MODE_CDA = 0.94         # m^2 (~20% drag reduction on straights, calibrated to 320-325 km/h terminal speeds)
 AERO_X_MODE_CLA = 1.10         # m^2 (Reduced downforce in low drag X-Mode)
 
 # Tire Mechanical Grip Model (longitudinal & lateral coefficients)

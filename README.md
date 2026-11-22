@@ -8,8 +8,8 @@ An independent motorsport engineering analytics, optimal control, and telemetry 
 
 1. **Forward Longitudinal Lap & Energy Simulator (`/physics`, `/simulation`)**
    - **400 kW ICE + 350 kW MGU-K** (up from 120 kW in 2022–2025).
-   - **FIA Article 5.4.8 Speed Taper Curve**: Derates boost from 350 kW to 100 kW between 290–340 km/h, cutting off completely at 345 km/h.
-   - **FIA Article 5.4.9 Manual Override Mode (MOM)**: Overtake push-to-pass boost up to 355 km/h.
+   - **FIA Article 5.4.8 Speed Taper Curve**: Linear derate from 350 kW at 290 km/h to 0 kW at 355 km/h.
+   - **FIA Article 5.4.9 Manual Override Mode (MOM)**: Extended push-to-pass override holding 350 kW up to 337 km/h before tapering to 0 kW at 355 km/h.
    - **Active Aerodynamics**: Z-Mode (cornering downforce) vs. X-Mode (55% drag reduction on straights).
    - **Dual-Node Electro-Thermal Battery Dynamics**: 4.0 MJ usable window, C-rate tracking (**184C–210C peak**), calibrated $3.5\text{ m}\Omega$ internal resistance Joule heating ($I^2 R \approx 1.5 - 3.5\text{ kW}$) + 98% SiC inverter loss dissipation, and core-to-surface thermal gradients.
    - **Braking Kinetic Recovery & Anode Overpotential**: 350 kW brake-by-wire regeneration monitored against graphite anode lithium plating boundaries ($\eta_{\text{plating}} < 0\text{ mV}$).
@@ -25,6 +25,11 @@ An independent motorsport engineering analytics, optimal control, and telemetry 
    - **Driver Battle Studio**: Head-to-head tactical comparison between all 20 drivers and 10 constructors on the 2026 grid.
    - **Publication & Content Engine**: 6-slide $1080 \times 1080$ carousel generation and automated technical storytelling briefs.
    - **Hardware-in-the-Loop (HIL) Dyno Exporter**: Synchronized 17-channel CSV telemetry export.
+
+4. **Incident Reconstruction & Control Failure Modeling (`render/incident_plot.py`)**
+   - **Las Vegas Turn 14 Case Study**: First-principles forward dynamics reconstruction of Antonelli's Lap 49/50 energy recovery failure.
+   - **ECU Control Strategy Modeling**: Models pedal-blending hysteresis, premature throttle blip inadvertent deployment (+160 kW blip draining buffer), MGU-K regen suppression (0 kW throughout braking), and tactical 0.3 MJ floor reserves.
+   - **High-Fidelity Executive 3-Panel Visuals**: Generates publication-grade, mathematically verified comparative charts (`output/antonelli_turn14_incident_reconstruction.png`).
 
 ---
 
@@ -48,6 +53,9 @@ python run_engine.py --track spa --stint 20
 
 # Run all 24 championship rounds
 python run_engine.py --all-tracks
+
+# Run the dedicated 2026 Las Vegas Turn 14 Incident Reconstruction
+python render/incident_plot.py
 ```
 
 ### 3. Build Web Hub Dataset & Compile Interactive Hub
@@ -102,14 +110,18 @@ Battery Racing/
 │   ├── animator.py               # 2D motion trail GIF/video renderer
 │   ├── build_hub_data.py         # Multi-core parallel precomputation of all 24 GPs
 │   ├── generate_web_hub.py       # Production compiler for Unified Web Hub
+│   ├── incident_plot.py          # Dedicated 3-panel Turn 14 incident reconstruction engine
 │   ├── interactive_html.py       # Standalone 60 FPS single-race telemetry cockpit
 │   ├── telemetry_plot.py         # 4-panel publication-grade dark-mode telemetry charts
 │   └── web_hub_template.html     # Responsive 60-144 FPS Web Hub & Battle Studio template
 ├── briefings/                    # Technical whitepapers & LinkedIn engineering posts
+│   ├── linkedin_final_post.md    # Production copy-paste LinkedIn engineering post
 │   ├── technical_analysis.md     # In-depth engineering whitepaper & mathematical proofs
 │   ├── linkedin_posts.md         # Technical executive briefings & post templates
 │   └── linkedin_generator.py     # Programmatic post generator from simulation runs
+├── AGENTS.md                     # Formal engineering, modeling & publication standards
 ├── output/                       # Compiled assets & precomputed championship datasets
+│   ├── antonelli_turn14_incident_reconstruction.png # Executive 3-panel incident figure
 │   ├── championship_data.json    # Precomputed master 24-race telemetry dataset
 │   ├── championship_data.js      # Direct file:/// browser bundle
 │   └── index.html                # Unified Interactive 24-Circuit Web Hub
@@ -128,6 +140,8 @@ For in-depth mathematical formulations, regulatory analyses, and operator guides
 - 🏁 **[24-Circuit Championship Calendar Guide](docs/CIRCUIT_REGISTRY.md):** Full technical table of all 24 rounds with calibrated FIA lengths, full throttle %, barometric air density ($\rho$), and archetypal case studies (Monza, Spa, Mexico City, Zandvoort).
 - 🖥️ **[Unified Web Hub & Operator Manual](docs/WEB_HUB_USER_GUIDE.md):** Complete guide to the 60–144 FPS offline dashboard, offscreen canvas caching, Driver Battle Studio, live ECU tuning sandbox, 6-slide HD carousel generator, and 17-channel HIL dyno exporter.
 - 📑 **[Engineering Whitepaper: The 11.4s Paradox](briefings/technical_analysis.md):** Deep technical paper detailing the 2026 energy deficit, gear-downcharging thermodynamics, and the low-speed kinetic sensitivity law ($\frac{\partial T}{\partial E} \propto \frac{1}{v^3}$).
+- 🏁 **[Turn 14 Incident Case Study & Post](briefings/linkedin_final_post.md):** Mathematical reconstruction and LinkedIn publication analyzing Antonelli's 2026 Las Vegas GP harvesting disruption and tactical floor reserve solutions.
+- 📐 **[Engineering & Modeling Standards](AGENTS.md):** Repository rules governing first-principles modeling, telemetry attribution, physical conservation limits, and visual clarity.
 
 ---
 
@@ -166,11 +180,21 @@ m_{\text{surf}} C_{p} \frac{dT_{\text{surface}}}{dt} &= \frac{T_{\text{core}} - 
 $$\eta_{\text{plating}} = \Phi_{\text{solid}} - \Phi_{\text{electrolyte}} - U_{\text{eq}}(\text{SoC}) < 0\text{ mV vs Li/Li}^+ \implies \text{Metallic Dendrite Plating}$$
 
 ### 4. FIA Article 5.4.8 Speed Tapering Envelope
+Under the FIA 2026 Power Unit regulations, electric boost is speed-derated on straights:
 $$P_{\text{max}}(v) = \begin{cases} 
 350\text{ kW} & v \le 290\text{ km/h} \\
-1800 - 5.0 \cdot v & 290 < v < 345\text{ km/h} \\
-0\text{ kW} & v \ge 345\text{ km/h}
+350 \times \frac{355 - v}{355 - 290}\text{ kW} & 290 < v < 355\text{ km/h} \\
+0\text{ kW} & v \ge 355\text{ km/h}
 \end{cases}$$
+
+Under Article 5.4.9 (Manual Override Mode / Overtake), the trailing car retains 350 kW up to 337 km/h before tapering linearly to 0 kW at 355 km/h.
+
+---
+
+## 📌 Model Assumptions & Regulatory Baseline
+- **Simulation Type:** Forward numerical longitudinal lap simulator (Forward-Euler integrator with 2.0m spatial resolution).
+- **Public vs. Proprietary Data:** F1 teams do not publish live battery SoC, ERS energy flows, or cell thermal telemetry. All energy traces, SoC percentages, cell C-rates, and internal Joule heating losses ($I^2R$) in this repository are **synthetic first-principles model outputs**, not ingested telemetry from private constructor ECUs.
+- **Regulatory Baseline:** Calibrated against the published FIA 2026 Technical Regulations (Power Unit Art 5.4, Active Aero Art 3, minimum car mass 768 kg, minimum Energy Store mass 35 kg). Late-season sporting tweaks (e.g., 250 kW deployment outside designated acceleration zones) can be toggled via `--derate` CLI flags.
 
 ---
 

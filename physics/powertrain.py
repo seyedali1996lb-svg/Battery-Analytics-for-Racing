@@ -21,7 +21,6 @@ from .constants import (
     MGUK_EFFICIENCY_BOOST,
     MGUK_EFFICIENCY_REGEN,
     TAPER_START_SPEED_KMH,
-    TAPER_MID_SPEED_KMH,
     TAPER_CUTOFF_SPEED_KMH,
     OVERRIDE_START_SPEED_KMH,
     OVERRIDE_CUTOFF_SPEED_KMH,
@@ -73,12 +72,11 @@ class FIA2026PowerUnit:
         Calculate maximum allowable MGU-K electrical boost power under FIA 2026 regulations.
         Article 5.4.8 (Standard car ahead):
           - v <= 290 km/h: 350 kW
-          - 290 < v <= 340 km/h: P = 1800 - 5 * v
-          - 340 < v < 345 km/h: P = 6900 - 20 * v
-          - v >= 345 km/h: 0 kW
+          - 290 < v < 355 km/h: Linear taper from 350 kW to 0 kW
+          - v >= 355 km/h: 0 kW
         Article 5.4.9 (Manual Override Mode - chasing car within 1.0s):
           - v <= 337 km/h: 350 kW
-          - 337 < v < 355 km/h: P = 7100 - 20 * v
+          - 337 < v < 355 km/h: Linear taper from 350 kW to 0 kW
           - v >= 355 km/h: 0 kW
         """
         if speed_kmh < 0.0:
@@ -91,19 +89,16 @@ class FIA2026PowerUnit:
             if speed_kmh <= OVERRIDE_START_SPEED_KMH:
                 return self.mguk_max_kw, False
             elif speed_kmh < OVERRIDE_CUTOFF_SPEED_KMH:
-                tapered_kw = 7100.0 - 20.0 * speed_kmh
-                return max(0.0, min(self.mguk_max_kw, tapered_kw)), True
+                fraction = (OVERRIDE_CUTOFF_SPEED_KMH - speed_kmh) / (OVERRIDE_CUTOFF_SPEED_KMH - OVERRIDE_START_SPEED_KMH)
+                return max(0.0, min(self.mguk_max_kw, self.mguk_max_kw * fraction)), True
             else:
                 return 0.0, True
 
         if speed_kmh <= TAPER_START_SPEED_KMH:
             return self.mguk_max_kw, False
-        elif speed_kmh <= TAPER_MID_SPEED_KMH:
-            tapered_kw = 1800.0 - 5.0 * speed_kmh
-            return max(0.0, min(self.mguk_max_kw, tapered_kw)), True
         elif speed_kmh < TAPER_CUTOFF_SPEED_KMH:
-            tapered_kw = 6900.0 - 20.0 * speed_kmh
-            return max(0.0, min(100.0, tapered_kw)), True
+            fraction = (TAPER_CUTOFF_SPEED_KMH - speed_kmh) / (TAPER_CUTOFF_SPEED_KMH - TAPER_START_SPEED_KMH)
+            return max(0.0, min(self.mguk_max_kw, self.mguk_max_kw * fraction)), True
         else:
             return 0.0, True
 
