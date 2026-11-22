@@ -12,8 +12,7 @@ At the FIA 350 kW regen ceiling, my model estimates a full braking phase into Tu
 2. The Power-Availability Boundary:
 In a ~53/47 hybrid era (400 kW ICE + 350 kW MGU-K), once a car clears the tire-traction-limited corner exit and demands full powertrain output, relying on combustion alone drops available power by nearly half (400 kW vs 750 kW), severely penalizing acceleration onto the straight.
 
-The core lesson from this:
-In 2026, energy harvesting is no longer just a background battery task—it is a first-order limit on propulsive power.
+What this makes clear is that in 2026, energy harvesting is no longer just a background battery task—it is a first-order limit on propulsive power.
 
 While Mercedes' proprietary ECU firmware isn't public, the incident highlights a critical control-system challenge: if an energy management strategy uses rigid pedal thresholds that disrupt harvesting the instant throttle is re-applied, a driver's pedal modulation can inadvertently starve the powertrain. 
 
@@ -22,6 +21,6 @@ It makes a strong case for implementing pedal-blending hysteresis and arming a t
 I'm curious how controls engineers working on 800V motorsport and high-performance EV systems approach this:
 How do you balance driver pedal freedom with automated kinetic energy preservation—and when is an energy reserve insurance premium worth the lap-time cost?
 
-(Simulation output chart attached 👇)
+(Simulation reconstruction chart attached)
 
 #Formula1 #F12026 #Powertrain #BatteryTech #ControlSystems #VehicleDynamics
