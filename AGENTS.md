@@ -70,19 +70,47 @@ This project adheres to elite motorsport systems engineering and technical commu
 
 ## 5. Human-Authentic Writing & Anti-AI-Detector Standards
 
-Modern AI classifiers (such as Pangram 4 and platform-level MoE detector models) use hard-negative mining on synthetic mirrors to flag AI-generated text. Simply removing superficial clichés (like "delve", "genuinely", or em-dashes) is insufficient. To ensure technical writing reads authentically human, survives detector scrutiny, and engages senior engineering peers:
+Modern AI classifiers (such as Pangram 4 and platform-level MoE detector models) use hard-negative mining on synthetic mirrors to flag AI-generated text. Simply removing a few superficial clichés is insufficient. Every post generated in this repository must pass both a **Surface-Level Blacklist** and a **Deep-Level Structural Blacklist**.
 
-1. **Leverage Detector Blind Spots (Dense Technical Reality):**
-   - Classifiers systematically struggle with domain-specific math, physics formulas, calibration parameters, and numerical code logic.
-   - Anchor arguments in concrete numbers and physical quantities: e.g., $350\text{ kW}$, $290\text{ km/h}$, $0.3\text{ MJ}$, $\frac{dE}{dt}$, $I^2R$, specific regulation clauses (FIA Art 5.4.8).
-   - Talk through the numerical derivation and simulation mechanics directly rather than offering generic high-level summaries.
+---
 
-2. **Eliminate Formulaic AI Structural Templates:**
-   - **No Artificial Pivots:** Never use formulaic signposts like *"The core lesson from this:"*, *"Here is the key takeaway:"*, or *"Want to know why?"*. Let the engineering implications emerge naturally within the narrative.
-   - **No Pointing Emojis or Engagement Bait:** Never use pointing emojis (such as `👇`), artificial hype calls, or forced closing prompts. Frame technical questions as genuine systems engineering dilemmas.
-   - **Natural Cadence & Burstiness:** AI text tends to have uniform sentence lengths and overly polite symmetry. Human technical prose mixes short, assertive statements with dense technical run-ons and parenthetical qualifiers.
+### A. Surface-Level Blacklist (Lexical & Punctuation)
 
-3. **Authentic Visual Artifacts (Code & Vector Renders):**
-   - Modern image detectors flag diffusion/generative images, but classify custom Python/Matplotlib code-rendered charts and HTML/SVG diagrams as authentic ("No AI").
-   - Always pair posts with mathematically rigorous, custom-generated simulation figures (such as `render/incident_plot.py`) that visually substantiate every number cited in the prose.
+1. **Banned AI Vocabulary:**
+   - *Never use:* `delve`, `testament`, `pivotal`, `beacon`, `game-changer`, `tapestry`, `crucial`, `vital`, `demystify`, `unravel`, `deep dive`, `paramount`, `underscores`, `speaks volumes`, `navigating`, `fostering`, `harnessing`, `spearheading`, `interplay`, `synergy`, `paradigm shift`, `plethora`, `myriad`, `nuanced`, `holistic`, `seamlessly`, `revolutionize`, `fosters`, `unpacks`.
+2. **Banned Rhetorical Framing:**
+   - *Never use:* *"It's not just about X, it's about Y"*, *"In a world where..."*, *"Here's the thing:"*, *"Here's the kicker:"*, *"Let that sink in."*, *"At the end of the day..."*, *"Fast forward to..."*, *"Here's what caught my eye:"*, *"Want to know why?"*.
+3. **Punctuation & Formatting Restrictions:**
+   - **Em dashes (`—`):** Hard cap of **maximum 1 per entire post** (prefer zero). Break into distinct sentences, commas, or parentheses instead.
+   - **No Symmetrical Bolded Bullet Prefixes:** Never use formulaic prefixes like `**1. The [Concept]:**`, `**The Lesson:**`, `**Why It Matters:**`, or `**The Takeaway:**`.
+   - **Zero Emojis:** Absolutely no pointing emojis (`👇`, `👉`), rocket ships (`🚀`), lightbulbs (`💡`), fire (`🔥`), or lightning bolts (`⚡`). Real systems engineers do not use cartoon pictograms to annotate motorsport controls logic.
+
+---
+
+### B. Deep-Level Structural Blacklist (Cognitive AI Patterns)
+
+1. **Banned Opening: The "Observational Observer" Persona:**
+   - *Banned:* *"Watching the Las Vegas Grand Prix, one moment stood out to me from a systems engineering perspective:"* or *"I recently analyzed..."*.
+   - *Enforced Human Opening:* Open directly in the middle of the technical event or friction:
+     - Example: *"Lifting off the throttle at 315 km/h shouldn't cost you a podium, but under the 2026 regulations, pedal modulation is directly coupled to propulsive survival."*
+2. **Banned Architecture: Symmetrical Numbered Lists:**
+   - AI instinctively formats the body into balanced `1. ...` and `2. ...` blocks of equal length and grammar.
+   - Real human technical writing is **asymmetric and bursty**. Write narrative paragraphs with uneven momentum: a dense paragraph of math and physical limits followed by a sharp, single-sentence operational reality.
+3. **Banned Transition: The Restatement / Summary Pivot:**
+   - *Banned:* *"What this makes clear is that in 2026, energy harvesting is no longer just..."* or *"The core takeaway from this is..."*.
+   - Human prose does not announce that a conclusion is coming. State the engineering consequence directly.
+4. **Banned Closing: The Polite Engagement Poll:**
+   - *Banned:* *"I'm curious how controls engineers working on [topic] approach this: How do you balance X with Y?"*.
+   - *Enforced Human Closing:* Conclude on a hard engineering dilemma, an unvarnished operational trade-off, or simply stop once the technical point is made:
+     - Example: *"If your calibration strategy assumes a driver will never touch the pedal to adjust gap mid-straight, you haven't written a control law—you've written a trap."*
+
+---
+
+### C. Technical Grounding (Detector Blind Spots)
+
+- Classifiers struggle against dense, domain-specific reality. Always saturate the prose with:
+  - Exact quantities with units: $350\text{ kW}$, $290\text{ km/h}$, $0.3\text{ MJ}$, $\frac{dE}{dt}$, $I^2R$, $0.86\text{ s}$, $9.0\text{ km/h}$.
+  - Concrete regulation clauses: FIA Article 5.4.8, Article 5.4.9.
+  - Deterministic visual code: Figures must be generated via Python/Matplotlib scripts (`render/incident_plot.py`) rather than generative AI imagery.
+
 

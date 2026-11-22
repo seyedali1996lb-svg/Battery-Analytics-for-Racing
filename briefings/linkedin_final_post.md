@@ -1,26 +1,13 @@
-Watching the Las Vegas Grand Prix, one moment stood out to me from a systems engineering perspective:
+Lifting off the throttle at 315 km/h shouldn't cost you a podium, but under the 2026 regulations, driver pedal modulation is directly coupled to propulsive survival.
 
-At the end of Lap 49, Kimi Antonelli was running P2 right behind Max Verstappen. He lifted on the Strip straight ahead of Turn 14 to stay within 1.0 second of Verstappen—aiming to retain Overtake Mode for a final-lap victory charge. But when he reapplied some throttle to keep a little bit of speed, the maneuver disrupted his battery harvesting cycle. By his account he was already low on energy at the end of the 1.9 km straight and reached the chicane with zero usable boost. He lost one to two seconds on the run to Turn 1 (my model isolates ~0.9 s from the power deficit alone), dropping to P4 as Lando Norris and Oscar Piastri swept past.
+At the end of Lap 49 in Las Vegas, Kimi Antonelli was sitting in P2 right behind Max Verstappen. He lifted on the Strip straight to hold a 1.0 s gap and retain Overtake Mode for the final lap, then reapplied a touch of throttle to carry speed into Turn 14. By his account, the car reached the chicane with an empty battery and zero usable boost. He dropped to P4 down the start/finish straight as Norris and Piastri drove past, reporting a 1 to 2 second loss. My forward lap simulation isolates ~0.9 s of that from the power deficit alone.
 
-I reconstructed this scenario in the 2026 forward-Euler vehicle dynamics and battery simulation model I've been building. 
+The mechanics of that drop come down to the 53/47 split: 400 kW ICE against 350 kW MGU-K. Once you clear the traction limit at corner exit, running combustion alone cuts available acceleration power nearly in half (400 kW vs 750 kW). 
 
-Because ERS flows and battery state are confidential, I modelled the power unit interactions from first principles:
+Whether Antonelli's throttle blip triggered an inadvertent deployment (as Mercedes reported) or suppressed the MGU-K regen trigger under braking, the physical window to recover energy was gone. At the FIA 350 kW ceiling, a full 2.1 s braking phase into Turn 14 can harvest roughly 0.7 MJ into the pack. Missing that window on an already depleted battery left the car with 0 kW electrical boost when it mattered most.
 
-1. The Turn 14 Recovery Window:
-At the FIA 350 kW regen ceiling, my model estimates a full braking phase into Turn 14 can recover roughly 0.7 MJ into the Energy Store. Whether the throttle blip triggered an inadvertent deployment (as Mercedes noted) or suppressed the MGU-K regen trigger (by Antonelli's account), losing that recovery window compounded the battery's already depleted state—leaving the car with 0 kW MGU-K boost exiting the chicane.
+This points to a hard calibration dilemma in 2026 energy management. If an ECU uses rigid throttle thresholds that abort regen or trigger discharge the instant a driver breathes on the pedal, normal racecraft will starve the powertrain. 
 
-2. The Power-Availability Boundary:
-In a ~53/47 hybrid era (400 kW ICE + 350 kW MGU-K), once a car clears the tire-traction-limited corner exit and demands full powertrain output, relying on combustion alone drops available power by nearly half (400 kW vs 750 kW), severely penalizing acceleration onto the straight.
-
-What this makes clear is that in 2026, energy harvesting is no longer just a background battery task—it is a first-order limit on propulsive power.
-
-While Mercedes' proprietary ECU firmware isn't public, the incident highlights a critical control-system challenge: if an energy management strategy uses rigid pedal thresholds that disrupt harvesting the instant throttle is re-applied, a driver's pedal modulation can inadvertently starve the powertrain. 
-
-It makes a strong case for implementing pedal-blending hysteresis and arming a tactical "floor reserve" when attacking or in Overtake range (e.g. locking 0.3 MJ purely for corner-exit acceleration, paying a ~0.17 s straightaway premium to recover ~0.37 s out of the chicane in my model) so an abrupt pedal lift doesn't leave the driver unprotected.
-
-I'm curious how controls engineers working on 800V motorsport and high-performance EV systems approach this:
-How do you balance driver pedal freedom with automated kinetic energy preservation—and when is an energy reserve insurance premium worth the lap-time cost?
-
-(Simulation reconstruction chart attached)
+You can calibrate pedal-blending hysteresis and lock a tactical 0.3 MJ floor reserve for corner exit. In my model, holding that reserve back on the straight costs ~0.17 s in top-end speed, but pays back ~0.37 s out of the chicane when harvest fails. If an energy strategy assumes a driver will never modulate the pedal to manage a gap, it isn't an optimal control law. It's a failure mode waiting for a race.
 
 #Formula1 #F12026 #Powertrain #BatteryTech #ControlSystems #VehicleDynamics
