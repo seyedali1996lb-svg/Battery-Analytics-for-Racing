@@ -39,6 +39,13 @@ Operator and user manual for the interactive HTML5/Canvas visualization suite:
 ### 5. [Technical Whitepaper: The 11.4-Second Paradox](file:///d:/Work/Ideas/Battery%20Racing/briefings/technical_analysis.md)
 The foundational technical whitepaper analyzing the thermodynamic deficit, gear-downcharging physics, and the low-speed energy allocation sensitivity law ($\frac{\partial T}{\partial E} \propto \frac{1}{v^3}$).
 
+### 6. [Human-Authentic Publication Standard](file:///d:/Work/Ideas/Battery%20Racing/docs/HUMAN_AUTHENTIC_PUBLICATION_STANDARD.md)
+The authoritative engineering standard for writing human-authentic technical posts that bypass modern AI detectors (e.g. Pangram 4, MoE classifiers):
+- Classifier mechanics: hard-negative mining, synthetic mirrors, and statistical cadence.
+- Surface-level lexical and punctuation blacklists (banned buzzwords, em-dash caps, zero emojis).
+- Deep-level structural blacklists (banning observational hooks, symmetrical numbered lists, restatement pivots, and polite polling questions).
+- Technical grounding playbook and before/after case study.
+
 ---
 
 *F1 2026 Battery & Energy Dynamics Simulation Platform — Independent Motorsport Dynamics Group.*

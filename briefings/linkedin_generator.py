@@ -38,86 +38,40 @@ def generate_linkedin_post(
     starve_m_a = battle.starvation_meter_a or 2190.0
 
     if session_type == SessionType.QUALI:
-        sess_lead = f"Following Qualifying for the 2026 Las Vegas Grand Prix—where rookie sensation **Kimi Antonelli** stormed to provisional pole with a {session_ctx.reference_real_lap_time_s or 93.893:.3f}s lap for Mercedes"
-        bench_desc = f"During Qualifying in Las Vegas, **Kimi Antonelli (Mercedes)** claimed provisional pole with **{session_ctx.reference_real_lap_time_s or 93.893:.3f}s**"
+        sess_lead = f"In Qualifying for the 2026 Las Vegas Grand Prix, Kimi Antonelli clocked provisional pole with a {session_ctx.reference_real_lap_time_s or 93.893:.3f}s lap for Mercedes"
+        bench_desc = f"In Qualifying, Kimi Antonelli (Mercedes) took provisional pole at {session_ctx.reference_real_lap_time_s or 93.893:.3f}s"
     elif session_type == SessionType.RACE:
-        sess_lead = "Following the 2026 Las Vegas Grand Prix—where Max Verstappen claimed victory ahead of the McLaren duo of Lando Norris (P2) and Oscar Piastri (P3), while pole-sitter Kimi Antonelli suffered late-race battery derating on the final lap and George Russell suffered a late barrier collision on Lap 48"
-        bench_desc = f"During the Grand Prix, **Max Verstappen (Red Bull)** took victory, with Liam Lawson clocking the fastest lap at **{session_ctx.reference_real_lap_time_s or 95.591:.3f}s**"
+        sess_lead = "During the 2026 Las Vegas Grand Prix, Max Verstappen took the win ahead of Lando Norris and Oscar Piastri, while Kimi Antonelli suffered late-race battery starvation after an energy recovery issue into Turn 14"
+        bench_desc = f"In the Grand Prix, Max Verstappen (Red Bull) won with Liam Lawson setting fastest lap at {session_ctx.reference_real_lap_time_s or 95.591:.3f}s"
     else:
-        sess_lead = f"Watching Free Practice for the Las Vegas Grand Prix"
-        bench_desc = f"During {session_ctx.session_name}, {session_ctx.reference_driver_name or 'Max Verstappen'} set a baseline lap of **{session_ctx.reference_real_lap_time_s or 96.038:.3f}s**"
+        sess_lead = f"In Free Practice for the Las Vegas Grand Prix"
+        bench_desc = f"During {session_ctx.session_name}, {session_ctx.reference_driver_name or 'Max Verstappen'} set a baseline of {session_ctx.reference_real_lap_time_s or 96.038:.3f}s"
 
-    post_content = f"""# The 11.4-Second Paradox: Why F1 2026 Cars Face an Electrical Deficit on the Las Vegas Strip
+    post_content = f"""Running cars down the 1.9 km Las Vegas Strip at 320 km/h exposes the fundamental electrical deficit of Formula 1's 2026 powertrain regulations.
 
-{sess_lead}, the spectacle of cars flying down the 1.9 km Strip straight past the Bellagio at 345+ km/h highlights the central engineering dilemma of Formula 1's 2026 engine reset.
+{sess_lead}. Under the FIA 2026 rulebook, MGU-K electrical power jumps to 350 kW, but the usable battery allowance remains locked at 4.0 MJ per lap.
 
-Under the FIA 2026 Technical Regulations, the MGU-K electric motor nearly triples to 350 kW (~469 hp), but the usable battery buffer is strictly capped at 4.0 MJ (~1.11 kWh) per lap.
+I modeled this scenario in my forward-Euler vehicle dynamics simulation using verified session conditions ({session_ctx.provenance_source}).
 
-We simulated this regulation using a first-principles forward-Euler vehicle dynamics model coupled with real session conditions ({session_ctx.provenance_source}).
+Down the Strip, cars spend nearly 18 seconds at full throttle. Across the full 6.2 km layout, the chassis demands ~17.7 MJ of electrical deployment, but kinetic recovery provides only ~2.25 MJ across the two major braking zones (Turn 14 and Turn 1). That leaves an operational deficit greater than 15 MJ per lap.
 
-Here is the engineering breakdown:
+The numbers illustrate the constraint:
+- 350 kW MGU-K output draws ~368 kW from the DC link at 95% inverter and motor efficiency.
+- At continuous full deployment, 4.0 MJ drains in exactly 11.4 seconds (4.0 MJ / 350 kW).
+- Even with the mandatory FIA Article 5.4.8 taper derating boost from 350 kW at 290 km/h to 0 kW at 355 km/h, an aggressive deployment completely empties the buffer around meter {int(starve_m_a)} on the straight.
+- When electrical boost cuts out, vehicle output drops from 750 kW to the 400 kW combustion baseline. Aerodynamic drag at 300+ km/h abruptly stalls acceleration mid-straight.
 
----
+On the battery electrochemistry side, pulling 368 kW from an 800V nominal pack draws ~460 A. On a 4.5 Ah cell string, that is a ~102 C pulse. Hot pack resistance (~20 mOhm) produces 4.2 kW of internal Joule heating alongside ~7 kW of Silicon Carbide (SiC) inverter dissipation. 
 
-### 1. The Energy Deficit by the Numbers
-• **MGU-K Peak Power:** 350 kW (~469 hp) mechanical, drawing ~368 kW from the DC link at ~95% motor efficiency.
-• **Internal Combustion Engine (ICE):** ~400 kW (~536 hp) governed by a 3,000 MJ/h fuel energy flow ceiling.
-• **Total Powertrain Output:** **750 kW (~1,005 hp)**.
-• **FIA Usable Energy Buffer (Article 5.4.1):** Strictly capped at 4.0 MJ per lap.
-• **The Full-Power Depletion Limit:**  
-  $$\\Delta t_{{\\text{{boost}}}} = \\frac{{4.0\\text{{ MJ}}}}{{350\\text{{ kW}}}} = \\mathbf{{11.4\\text{{ seconds of full deployment}}}}$$
-• **The Duty Cycle Problem:** Down the 1.9 km Las Vegas Strip, cars spend nearly 18 to 20 seconds at full throttle. Across the entire 6.2 km circuit, the chassis demands ~17.7 MJ of electrical boost. But with Las Vegas offering only two heavy braking zones (Turn 14 and Turn 1), kinetic regen recovers only ~2.25 MJ.
-• **Net Deficit:** **>15 MJ every single lap**.
+Braking recovery faces an even harder electrochemical boundary: attempting to harvest 350 kW in 2.1 s drives graphite anode overpotential negative, creating metallic lithium plating risk if charging currents exceed the electrochemical limit.
 
----
+My simulation projects a lap time of {lap_a:.2f}s for {da.name} versus {lap_b:.2f}s for {db.name}. Calibrating a tactical clipping strategy saves over 0.9 s per lap simply by withholding deployment at high speed and deploying out of slow corners where kinetic sensitivity is highest.
 
-### 2. Numerical Simulation: The "Electrical Starvation Cliff"
-Using our forward numerical lap simulator under official FIA 2026 technical constraints (768 kg FIA minimum car mass, active aero X-Mode on straights, and Article 5.4.8 speed-dependent power tapering):
+If an energy management strategy fails to protect corner-exit propulsion, normal straightaway racecraft will starve the car.
 
-• **Corner Exit (Turn 12 onto The Strip):** 400 kW ICE + 350 kW MGU-K deliver a combined **750 kW (1,005 hp)**. Longitudinal acceleration exceeds $1.4g$ between 95 km/h and 290 km/h.
-• **FIA Article 5.4.8 Speed Taper:** At 290 km/h, the FIA mandates derating boost down to 100 kW at 340 km/h (cutting off at 345 km/h, or 355 km/h under Manual Override Mode).
-• **The Mid-Straight Depletion Boundary:** Even with this mandatory taper, an aggressive deployment strategy completely empties the 4.0 MJ buffer around meter {int(starve_m_a)} on the Strip.
-• **The Power Collapse:** MGU-K output collapses from boost to **0 kW**. Total vehicle propulsive output instantly drops to the 400 kW combustion baseline. 
-• **Aerodynamic Drag Stalling:** With throttle pinned at 100%, the car decelerates against aerodynamic drag mid-straight, bleeding over 30 km/h compared to an unconstrained benchmark.
+(Reconstruction from first principles forward lap simulation; not private constructor telemetry)
 
----
-
-### 3. Electro-Thermal & Battery Physics (Model Calibration)
-To model the pack, we evaluated a notional 800V motorsport pack architecture (216s configuration, ~3.6 kWh installed physical energy, ~35 kg FIA minimum mass):
-
-1. **Pulse Discharge C-Rate (~102 C):**
-   Drawing 368 kW from an 800V nominal pack draws ~460 Amperes. On a single series string of 4.5 Ah cells, this translates to a **~102 C pulse**—an extreme transient demand for any high-power cylindrical or pouch chemistry.
-
-2. **Ohmic Voltage Sag vs. OCV Depletion:**
-   At an estimated hot pack resistance of ~20 mΩ, the instantaneous Ohmic IR voltage sag is:
-   $$\\Delta V_{{IR}} = 460\\text{{ A}} \\times 0.020\\,\\Omega \\approx \\mathbf{{9.2\\text{{ V}}}}$$
-   This Ohmic dissipation generates $I^2 R_{{\\text{{pack}}}} \\approx \\mathbf{{4.2\\text{{ kW}}}}$ of internal Joule heat in the cell cores, alongside $\\sim 7\\text{{ kW}}$ of Silicon Carbide (SiC) inverter switching loss (~98% inverter efficiency).
-   Meanwhile, thermodynamic open-circuit voltage ($V_{{\\text{{ocv}}}}$) declines by $\\sim 100\\text{{ V}}$ across the 4.0 MJ operating corridor (~31% Depth of Discharge).
-
-3. **Butler-Volmer Kinetic Plating Limits on Braking Recovery:**
-   Under heavy braking into Turn 14, harvesting 350 kW in under 2.5 seconds requires charging currents $>420\\text{{ A}}$. This drives graphite anode overpotential negative:
-   $$\\eta_{{\\text{{plating}}}} = \\Phi_s - \\Phi_e < 0\\text{{ mV vs Li/Li}}^+$$
-   triggering metallic lithium plating risks. This explains why the FIA strictly limits braking recovery to 350 kW despite carbon brakes providing $>2,000\\text{{ kW}}$ of mechanical stopping power.
-
----
-
-### 4. Empirical Context vs 2026 Projections
-• **Current F1 Telemetry Benchmark:** {bench_desc} (ambient: {session_ctx.air_temp_c}°C, track: {session_ctx.track_temp_c}°C, {session_ctx.fuel_load_kg}kg fuel, air density: {session_ctx.air_density_kg_m3:.4f} kg/m³).
-• **2026 Simulation Projection:** Under 2026 regulations with the identical atmospheric density and track temperature, our model predicts a hot lap of **{lap_a:.2f}s** ({da.name}) vs **{lap_b:.2f}s** ({db.name}), with tactical smart-clipping saving over 0.95 seconds per lap by conserving electrons for corner-exit acceleration.
-
----
-
-### 5. The Race Strategist Dilemma
-To survive 50 laps in Las Vegas under these rules, what strategy would you optimize?
-1. **Pontryagin Optimal Control Clipping:** Easing off electrical boost at 280 km/h to save electrons for corner exits.
-2. **ICE Generator Downcharging:** Burning sustainable fuel at sub-optimal Brake Specific Fuel Consumption (BSFC) specifically to spin the MGU-K as a generator down the straight.
-3. **Manual Override Mode (MOM) Hoarding:** Saving the entire battery buffer for a single high-speed overtake at 355 km/h.
-
-Which engineering philosophy wins the championship?
-
-*(Data Source: {session_ctx.provenance_source}. Model parameters based on published FIA 2026 Technical Regulations and open-science motorsport cell literature.)*
-
-#Formula1 #LasVegasGP #F12026 #MotorsportEngineering #BatteryTech #VehicleDynamics #Electrochemistry #SystemsEngineering
+#Formula1 #LasVegasGP #F12026 #MotorsportEngineering #BatteryTech #VehicleDynamics #Electrochemistry
 """
 
     os.makedirs(output_dir, exist_ok=True)

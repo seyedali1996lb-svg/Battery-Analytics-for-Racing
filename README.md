@@ -142,6 +142,7 @@ For in-depth mathematical formulations, regulatory analyses, and operator guides
 - 📑 **[Engineering Whitepaper: The 11.4s Paradox](briefings/technical_analysis.md):** Deep technical paper detailing the 2026 energy deficit, gear-downcharging thermodynamics, and the low-speed kinetic sensitivity law ($\frac{\partial T}{\partial E} \propto \frac{1}{v^3}$).
 - 🏁 **[Turn 14 Incident Case Study & Post](briefings/linkedin_final_post.md):** Mathematical reconstruction and LinkedIn publication analyzing Antonelli's 2026 Las Vegas GP harvesting disruption and tactical floor reserve solutions.
 - 📐 **[Engineering & Modeling Standards](AGENTS.md):** Repository rules governing first-principles modeling, telemetry attribution, physical conservation limits, and visual clarity.
+- ✍️ **[Human-Authentic Publication Standard](docs/HUMAN_AUTHENTIC_PUBLICATION_STANDARD.md):** Anti-AI-detector standard detailing surface and deep structural blacklists, MoE classifier mechanics, and human engineering cadence.
 
 ---
 
