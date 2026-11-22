@@ -18,6 +18,7 @@ from .constants import (
     TIRE_MU_LONGITUDINAL,
     TIRE_ROLLING_RESISTANCE,
     DRIVELINE_EFFICIENCY,
+    MGUK_EFFICIENCY_BOOST,
 )
 from .aero import ActiveAeroModel, AeroMode, AeroForces
 from .powertrain import FIA2026PowerUnit, PowerUnitState, BrakeByWireState

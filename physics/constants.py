@@ -29,14 +29,19 @@ MGUK_MAX_REGEN_W = MGUK_MAX_REGEN_KW * 1000.0
 MGUK_EFFICIENCY_BOOST = 0.95   # Electrical to mechanical efficiency
 MGUK_EFFICIENCY_REGEN = 0.92   # Mechanical to electrical recovery efficiency
 
-# 2026 Energy Store (Battery) Buffer
-ES_USABLE_CAPACITY_MJ = 4.0   # MJ (FIA usable energy buffer window per lap)
+# 2026 Energy Store (Battery) - FIA Regulations & Notional Pack Architecture
+# References: FIA Technical Regulations Article 5.4 (Energy Store)
+ES_MIN_MASS_KG = 35.0          # kg (FIA Article 5.4.2 minimum mass for Energy Store)
+ES_MASS_KG = 35.0              # kg (model default at FIA minimum mass)
+ES_USABLE_CAPACITY_MJ = 4.0   # MJ (FIA Article 5.4.1 usable energy buffer window per lap)
 ES_USABLE_CAPACITY_J = ES_USABLE_CAPACITY_MJ * 1.0e6
-ES_USABLE_CAPACITY_KWH = ES_USABLE_CAPACITY_MJ / 3.6  # ~1.11 kWh
-ES_NOMINAL_VOLTAGE = 800.0     # Volts (nominal pack voltage)
-ES_INTERNAL_RESISTANCE = 0.0035 # Ohms (pack internal resistance: 3.5 mΩ, matching F1 immersion packs)
-ES_MASS_KG = 35.0              # kg (cell pack estimated mass)
+ES_USABLE_CAPACITY_KWH = ES_USABLE_CAPACITY_MJ / 3.6  # ~1.11 kWh usable delta
+ES_TOTAL_CAPACITY_KWH = 3.6    # kWh (notional 216s1p pack, ~3.6 kWh installed physical energy)
+ES_NOMINAL_CELL_AH = 4.5       # Ah (nominal cell string capacity, e.g. Molicel INR-21700-P45B class)
+ES_NOMINAL_VOLTAGE = 800.0     # Volts (nominal pack voltage: 216s @ 3.7V nominal)
+ES_INTERNAL_RESISTANCE = 0.020 # Ohms (pack DC internal resistance: 20 mΩ, yielding ~9.2V IR sag & 4.2 kW Joule heat @ 460A)
 ES_SPECIFIC_HEAT = 900.0       # J/(kg*K) (approximate thermal capacity of Li-ion pack)
+INVERTER_EFFICIENCY_PEAK = 0.982 # Peak SiC inverter electrical efficiency (~6.5 - 7.5 kW loss @ 368 kW DC)
 
 # FIA 2026 Article 5.4.8 Speed-Dependent Power Taper Boundaries (km/h)
 TAPER_START_SPEED_KMH = 290.0  # Below 290 km/h, MGU-K can deploy full 350 kW

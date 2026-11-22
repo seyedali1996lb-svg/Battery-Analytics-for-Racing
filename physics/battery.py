@@ -19,6 +19,8 @@ from .constants import (
     ES_USABLE_CAPACITY_MJ,
     ES_USABLE_CAPACITY_J,
     ES_USABLE_CAPACITY_KWH,
+    ES_TOTAL_CAPACITY_KWH,
+    ES_NOMINAL_CELL_AH,
     ES_NOMINAL_VOLTAGE,
     ES_INTERNAL_RESISTANCE,
     ES_MASS_KG,
@@ -32,9 +34,12 @@ class BatteryTelemetry:
     soc_pct: float
     voltage_v: float
     v_ocv_v: float
-    voltage_sag_v: float
+    voltage_sag_v: float               # Instantaneous Ohmic (IR) voltage drop (V)
+    total_voltage_drop_v: float        # Total drop from 100% SoC nominal OCV (V)
     current_a: float
-    c_rate: float
+    c_rate: float                      # Electrochemical cell C-rate (I / C_nom)
+    cell_c_rate: float                 # Electrochemical cell C-rate (I / C_nom)
+    buffer_turnover_per_h: float       # Energy buffer turnover rate (kW / usable_kWh)
     r_int_ohms: float
     joule_heat_loss_kw: float
     inverter_loss_kw: float
@@ -56,14 +61,16 @@ class BatteryTelemetry:
 
 class AdvancedEnergyStoreModel:
     """
-    High-voltage 2026 Energy Store model parameterized against Molicel INR-21700-P45B
-    motorsport power cells (216s2p topology, ~850V nominal, 45A continuous per cell).
+    High-voltage 2026 Energy Store model parameterized against a notional 800V
+    motorsport power pack (216s configuration, ~3.6 kWh installed physical energy,
+    4.5 Ah cell string, 4.0 MJ FIA Article 5.4.1 usable operating buffer).
     """
     def __init__(
         self,
         usable_capacity_mj: float = ES_USABLE_CAPACITY_MJ,
-        total_capacity_kwh: float = 2.0,
+        total_capacity_kwh: float = ES_TOTAL_CAPACITY_KWH,
         nominal_voltage: float = ES_NOMINAL_VOLTAGE,
+        pack_capacity_ah: float = ES_NOMINAL_CELL_AH,
         base_internal_resistance: float = ES_INTERNAL_RESISTANCE,
         pack_mass_kg: float = ES_MASS_KG,
         specific_heat: float = ES_SPECIFIC_HEAT,
@@ -79,6 +86,7 @@ class AdvancedEnergyStoreModel:
         self.usable_capacity_mj = usable_capacity_mj
         self.total_capacity_kwh = total_capacity_kwh
         self.nominal_voltage = nominal_voltage
+        self.pack_capacity_ah = pack_capacity_ah
         self.r0 = base_internal_resistance
         self.pack_mass_kg = pack_mass_kg
         self.cp = specific_heat
@@ -247,11 +255,18 @@ class AdvancedEnergyStoreModel:
             v_sag = abs(current_a * r_int)
             inv_loss_kw = (abs(effective_power_kw * 1000.0) - abs(p_dc_w)) / 1000.0
 
-        # Cell C-rate relative to active usable capacity (1.11 kWh / 4.0 MJ)
-        usable_kwh = self.usable_capacity_mj / 3.6
-        c_rate = abs(effective_power_kw) / max(0.1, usable_kwh)
+        # Electrochemical cell C-rate (I / C_nom of pack string)
+        cell_c_rate = abs(current_a) / max(0.1, self.pack_capacity_ah)
 
-        # Joule Heating (Bernardi irreversible loss)
+        # Buffer turnover rate relative to active usable capacity (kW / usable_kWh)
+        usable_kwh = self.usable_capacity_mj / 3.6
+        buffer_turnover = abs(effective_power_kw) / max(0.1, usable_kwh)
+
+        # Total drop from 100% SoC nominal open-circuit voltage
+        v_ocv_full = self.get_open_circuit_voltage(1.0)
+        total_voltage_drop = max(0.0, v_ocv_full - v_terminal)
+
+        # Joule Heating (Bernardi irreversible loss: I^2 * R)
         joule_heat_w = (current_a ** 2) * r_int
         joule_heat_kw = joule_heat_w / 1000.0
 
@@ -259,7 +274,7 @@ class AdvancedEnergyStoreModel:
         is_plating_risk = False
         plating_overpotential_mv = 120.0
         if effective_power_kw < 0:
-            i_cell = abs(current_a) / 2.0  # 2p topology
+            i_cell = abs(current_a) / 2.0  # 2p topology equivalent
             plating_overpotential_mv = 140.0 - (i_cell * 0.65) + 0.8 * (self.temp_core_c - 25.0)
             if plating_overpotential_mv < 0.0:
                 is_plating_risk = True
@@ -327,8 +342,11 @@ class AdvancedEnergyStoreModel:
             voltage_v=v_terminal,
             v_ocv_v=v_ocv,
             voltage_sag_v=v_sag,
+            total_voltage_drop_v=total_voltage_drop,
             current_a=current_a,
-            c_rate=c_rate,
+            c_rate=cell_c_rate,
+            cell_c_rate=cell_c_rate,
+            buffer_turnover_per_h=buffer_turnover,
             r_int_ohms=r_int,
             joule_heat_loss_kw=joule_heat_kw,
             inverter_loss_kw=inv_loss_kw,

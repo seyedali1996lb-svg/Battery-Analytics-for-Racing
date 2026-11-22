@@ -1931,7 +1931,7 @@
     }
   </style>
 </head>
-<body>
+<body class="theme-light">
 
   <!-- Top Header -->
       <header>
@@ -1994,7 +1994,7 @@
         <button id="btn-open-playbook" class="tool-btn" title="Operational Playbook & Role Methodologies">📘 PLAYBOOK</button>
         <button id="btn-export-frame" class="tool-btn" title="Export HD Broadcast Frame PNG">📷 HD</button>
         <button id="btn-audio" class="tool-btn" title="Toggle Synthesized Engine & MGU-K Audio">🔇 AUDIO</button>
-        <button id="btn-theme-toggle" class="tool-btn" style="display:none;"><span id="theme-icon">☀️</span><span id="theme-lbl">LIGHT</span></button>
+        <button id="btn-theme-toggle" class="tool-btn" title="Toggle Light / Dark Mode"><span id="theme-icon">🌙</span> <span id="theme-lbl">DARK</span></button>
         <button id="btn-quick-linkedin" style="display:none;"></button>
         <button id="btn-quick-carousel" style="display:none;"></button>
       </div>
@@ -2440,8 +2440,8 @@
                 <tr><td class="battle-metric-lbl">Simulated Lap Time:</td><td class="battle-metric-val" id="mb-lap-a">90.314s</td></tr>
                 <tr><td class="battle-metric-lbl">Top Speed:</td><td class="battle-metric-val" id="mb-vtop-a">359.5 km/h</td></tr>
                 <tr><td class="battle-metric-lbl">Starvation Cliff:</td><td class="battle-metric-val" id="mb-starve-a" style="color:var(--red);">1,400m (Curva Grande)</td></tr>
-                <tr><td class="battle-metric-lbl">Peak C-Rate:</td><td class="battle-metric-val" id="mb-crate-a">184.2 C</td></tr>
-                <tr><td class="battle-metric-lbl">Terminal Voltage Sag:</td><td class="battle-metric-val" id="mb-sag-a">724 V (-116 V)</td></tr>
+                <tr><td class="battle-metric-lbl">Peak Cell C-Rate:</td><td class="battle-metric-val" id="mb-crate-a">102.2 C</td></tr>
+                <tr><td class="battle-metric-lbl">Ohmic IR Sag / OCV:</td><td class="battle-metric-val" id="mb-sag-a">9.2 V sag (724 V OCV)</td></tr>
                 <tr><td class="battle-metric-lbl">Plating Overpotential:</td><td class="battle-metric-val" id="mb-plat-a" style="color:#00e676;">+112 mV (SAFE)</td></tr>
               </table>
             </div>
@@ -2460,8 +2460,8 @@
                 <tr><td class="battle-metric-lbl">Simulated Lap Time:</td><td class="battle-metric-val" id="mb-lap-b" style="color:var(--green);">89.457s (-0.857s)</td></tr>
                 <tr><td class="battle-metric-lbl">Top Speed:</td><td class="battle-metric-val" id="mb-vtop-b">362.1 km/h (+2.6 km/h)</td></tr>
                 <tr><td class="battle-metric-lbl">Starvation Cliff:</td><td class="battle-metric-val" id="mb-starve-b" style="color:var(--green);">2,116m (+716m boost)</td></tr>
-                <tr><td class="battle-metric-lbl">Peak C-Rate:</td><td class="battle-metric-val" id="mb-crate-b">165.0 C</td></tr>
-                <tr><td class="battle-metric-lbl">Terminal Voltage Sag:</td><td class="battle-metric-val" id="mb-sag-b">748 V (-92 V)</td></tr>
+                <tr><td class="battle-metric-lbl">Peak Cell C-Rate:</td><td class="battle-metric-val" id="mb-crate-b">92.5 C</td></tr>
+                <tr><td class="battle-metric-lbl">Ohmic IR Sag / OCV:</td><td class="battle-metric-val" id="mb-sag-b">7.8 V sag (748 V OCV)</td></tr>
                 <tr><td class="battle-metric-lbl">Plating Overpotential:</td><td class="battle-metric-val" id="mb-plat-b" style="color:#00e676;">+135 mV (SAFE)</td></tr>
               </table>
             </div>
@@ -4311,9 +4311,11 @@
       });
     }
 
-    // Initialize saved theme or default to user preference
+    // Default to LIGHT theme as requested
     const savedTheme = localStorage.getItem('f1_theme');
-    if (savedTheme === 'light') {
+    if (savedTheme === 'dark') {
+      applyTheme(false);
+    } else {
       applyTheme(true);
     }
 
@@ -4340,45 +4342,48 @@
       const starveIdx = c.distance ? c.distance.findIndex(d => d >= starveM) : -1;
       const vTop = Math.round(starveIdx >= 0 && c.speed_naive ? c.speed_naive[starveIdx] : Math.max(...c.speed_naive));
 
-      return `The 11.4-Second Paradox: Why the 2026 F1 Regulations are an Optimal Control & Thermal Engineering Nightmare
+      return `The 11.4-Second Paradox: Why the 2026 F1 Regulations are an Optimal Control & Thermal Engineering Dilemma
 
-Most commentary around Formula 1’s 2026 Power Unit regulations focuses on the headline 50/50 electrical split. But if you model the coupled vehicle dynamics and electrochemistry, you uncover an unavoidable mathematical cliff:
+Most commentary around Formula 1's 2026 Power Unit regulations focuses on the headline 50/50 electrical split. But if you model the coupled vehicle dynamics and electrochemistry, an unavoidable mathematical cliff emerges:
 
 1. THE ENERGY DEFICIT BY THE NUMBERS
-• MGU-K Peak Power: 350 kW (~470 hp) — nearly triple the current 120 kW ceiling.
+• MGU-K Peak Power: 350 kW (~469 hp) mechanical, drawing ~368 kW electrical at ~95% motor efficiency.
 • Internal Combustion Engine (ICE): ~400 kW (~536 hp) governed by a 3,000 MJ/h fuel energy limit.
 • Total Powertrain Output: 750 kW (~1,005 hp).
-• Energy Store (ES) Usable Window: Strictly capped at 4.0 MJ per lap.
-• The Duration Constraint:  
+• FIA Energy Store (ES) Usable Window: Strictly capped at 4.0 MJ (~1.11 kWh) per lap (Article 5.4.1).
+• The Full-Power Depletion Limit:  
   Δt_boost = 4.0 MJ / 350 kW = 11.4 seconds of full deployment.
-• The Duty Cycle Problem: On high-energy circuits like ${c.name} (${c.country}), cars spend 50 to 55 seconds per lap at full throttle. Without the MGU-H (which previously provided continuous turbo-compound direct recovery), cars face an electrical energy deficit of 4.5 to 6.2 MJ every single lap.
+• The Duty Cycle Problem: On circuits like ${c.name} (${c.country}), cars spend over 50 seconds per lap at full throttle. Without the MGU-H (which previously provided continuous turbo-compounding recovery), cars face an electrical energy deficit of 4.5 to 15+ MJ every single lap depending on braking regen opportunity.
 
 2. NUMERICAL SIMULATION: THE "ELECTRICAL STARVATION CLIFF"
 Using our forward numerical lap simulator under official FIA 2026 technical constraints (768 kg minimum mass, active aero X-Mode on straights, and Article 5.4.8 speed-dependent power tapering):
-• Corner Exit (${dA.name} vs ${dB.name}): 400 kW ICE + 350 kW MGU-K deliver a combined 750 kW (1,005 hp). Longitudinal acceleration exceeds 1.4g.
-• The 11.4s Depletion Boundary: At meter ${starveM} into the lap (${vTop} km/h), the usable 4.0 MJ buffer reaches 0.00 MJ State of Charge (SoC).
-• The Power Collapse: MGU-K output collapses from 350 kW to 0 kW. Total vehicle propulsive output instantly drops by 47% (down to the 400 kW combustion baseline). 
-• Aerodynamic Drag Stalling: With throttle pinned at 100%, acceleration stalls against high-speed aerodynamic drag. The unconstrained baseline pulls away with a 35+ km/h overspeed, creating a ${Math.abs(deltaLap)}s delta on a single lap.
+• Corner Exit (${dA.name} vs ${dB.name}): 400 kW ICE + 350 kW MGU-K deliver a combined 750 kW (1,005 hp). Longitudinal acceleration exceeds 1.4g between 100 km/h and 290 km/h.
+• FIA Article 5.4.8 Speed Taper: At 290 km/h, the FIA mandates derating boost down to 100 kW at 340 km/h (cutting off at 345 km/h, or 355 km/h under Manual Override Mode).
+• The Mid-Straight Depletion Boundary: Even with this mandatory taper, aggressive deployment drains the 4.0 MJ buffer around meter ${starveM} (${vTop} km/h).
+• The Power Collapse: MGU-K output collapses from boost to 0 kW. Total vehicle propulsive output instantly drops to the 400 kW combustion baseline. 
+• Aerodynamic Drag Stalling: With throttle pinned at 100%, acceleration stalls against high-speed aerodynamic drag. The unconstrained baseline pulls away with a 30+ km/h overspeed, creating a ${Math.abs(deltaLap)}s delta on a single lap.
 
-3. WHY THIS IS A DEEP BATTERY ENGINEERING PROBLEM
-To battery engineers and powertrain architects, this regulation presents three non-linear physical bottlenecks:
-1. Extreme Continuous C-Rates (>180C to 210C Discharge): Packaging a ~1.2 kWh usable (~1.8 kWh nominal) battery within strict F1 mass limits (~35 kg) forces cells to operate at continuous discharge pulses exceeding 180C to 210C (I ≈ 450 A).
-2. Voltage Sag & The Inverter Constant-Power Feedback Loop: At 200C, internal cell impedance (R0) induces a 90V to 115V terminal voltage sag. Because the inverter demands constant 350 kW power (P = V · I), collapsing voltage forces current higher, triggering elevated Joule dissipation (I²R_pack ≈ 2.5–3.5 kW in cells + ~7 kW SiC inverter losses, totaling >10 kW in a 35 kg enclosure) and tripping the 650V inverter undervoltage floor before SoC reaches zero.
-3. Butler-Volmer Kinetic Plating Limits on Braking Recovery: Under heavy deceleration, harvesting 350 kW in under 2.5 seconds requires charging currents >420 A. This drives graphite anode overpotential negative (η_plating < 0 mV vs Li/Li+), triggering metallic lithium dendrite plating. This electrochemical boundary explains why the FIA strictly limits braking recovery to 350 kW despite carbon brakes providing >2,000 kW of mechanical stopping power.
+3. ELECTRO-THERMAL & BATTERY PHYSICS (MODEL CALIBRATION)
+Evaluating a notional 800V motorsport pack architecture (216s configuration, ~3.6 kWh installed physical energy, ~35 kg FIA minimum mass):
+1. Pulse Discharge C-Rate (~102 C): Drawing 368 kW from an 800V nominal pack draws ~460 Amperes. On a single series string of 4.5 Ah cells, this translates to a ~102 C pulse—an extreme transient demand for any high-power cylindrical or pouch chemistry.
+2. Ohmic Voltage Sag vs. OCV Depletion: At an estimated hot pack resistance of ~20 mΩ, instantaneous Ohmic IR voltage sag is ΔV_IR = 460 A × 0.020 Ω ≈ 9.2 V. This generates I²R_pack ≈ 4.2 kW of internal Joule heat in the cell cores, alongside ~7 kW of Silicon Carbide (SiC) inverter switching loss (~98% inverter efficiency). Meanwhile, thermodynamic open-circuit voltage (V_ocv) declines by ~100 V across the 4.0 MJ operating corridor (~31% Depth of Discharge).
+3. Butler-Volmer Kinetic Plating Limits on Braking Recovery: Under heavy deceleration, harvesting 350 kW in under 2.5 seconds requires charging currents >420 A. This drives graphite anode overpotential negative (η_plating < 0 mV vs Li/Li+), triggering metallic lithium plating risks. This explains why the FIA strictly limits braking recovery to 350 kW despite carbon brakes providing >2,000 kW of mechanical stopping power.
 
 4. THE INDUSTRIAL PARALLEL: WHY THIS MATTERS BEYOND MOTORSPORT
 The challenges exposed by the 2026 F1 regulations are the exact bottlenecks confronting next-generation clean tech:
-• eVTOL Aircraft: Extreme high C-rate discharge during vertical take-off and emergency abort climb-outs without thermal runaway.
-• Hypercars & 800V/1000V Architecture: Dielectric fluid immersion cooling limits when managing internal core-to-surface thermal gradients (T_core - T_surf > 20°C).
+• eVTOL Aircraft: High C-rate burst discharge during vertical take-off and emergency abort climb-outs without thermal runaway.
+• Hypercars & 800V Architecture: Dielectric fluid immersion cooling limits when managing internal core-to-surface thermal gradients (T_core - T_surf > 15°C).
 • Grid BESS Frequency Regulation: Mitigating sub-cycle overpotential hysteresis and impedance growth under ultra-fast power injection.
 
 5. THE CHIEF POWERTRAIN ENGINEER DILEMMA
 If you were leading Powertrain Engineering at Ferrari, Mercedes HPP, or Red Bull Ford, which trade-off would you optimize in your Energy Management Strategy (EMS)?
-1. Optimal Control Clipping (Pontryagin's Minimum Principle): Easing off electrical boost at 285 km/h to save 0.8 MJ for late-straight defense, accepting a minor mid-straight acceleration penalty.
+1. Optimal Control Clipping (Pontryagin's Minimum Principle): Easing off electrical boost at 280 km/h to save 0.8 MJ for late-straight defense, accepting a minor mid-straight acceleration penalty.
 2. ICE Generator Downcharging: Burning sustainable fuel at sub-optimal Brake Specific Fuel Consumption (BSFC) specifically to run the MGU-K as a 100 kW generator on straights, carrying higher fuel mass.
-3. Thermal Sub-Cooling Trade-off: Opening aerodynamic radiator ducts (+0.04 Cd) to sub-cool the pack by 12°C, reducing cell R0 to mitigate voltage sag.
+3. Manual Override Mode (MOM) Hoarding: Saving the entire battery buffer for a single high-speed overtake at 355 km/h.
 
 Which engineering philosophy wins the championship?
+
+*(Data Source: First-principles FIA 2026 Forward Dynamics Simulation. Model parameters based on published FIA 2026 Technical Regulations and open-science motorsport cell benchmarks.)*
 
 #Formula1 #F12026 #BatteryTechnology #PowertrainEngineering #EnergyStorage #VehicleDynamics #Electrochemistry #SystemsEngineering`;
     }

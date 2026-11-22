@@ -23,6 +23,7 @@ from simulation.lap_sim import LapSimulator, SimulationResult
 from simulation.energy_strategy import StrategyMode
 from simulation.optimizer import EnergyOptimizer
 from simulation.stint_sim import StintSimulator
+from simulation.session_data import get_session_context, SessionType
 from render.telemetry_plot import plot_telemetry_comparison
 from render.interactive_html import generate_interactive_html
 from render.animator import render_animation
@@ -48,21 +49,37 @@ def run_single_simulation(track_key: str, args, track_info: dict):
     print(f"│  Profile: {category:<67}│")
     print("└" + "─" * 78 + "┘")
 
+    # Fetch Session Context & Empirical Weather
+    sess_type = SessionType(getattr(args, "session", "fp1"))
+    fetch_live = getattr(args, "fetch_live", True)
+    session_ctx = get_session_context(track_key, session_type=sess_type, fetch_live=fetch_live)
+
+    ref_str = f"{session_ctx.reference_real_lap_time_s:.3f}s ({session_ctx.reference_driver_name})" if session_ctx.reference_real_lap_time_s else "N/A (Historical/Simulated)"
+    prov_str = session_ctx.provenance_source[:56]
+
+    print("┌─ SESSION CONTEXT & EMPIRICAL PROVENANCE ─────────────────────────────────────┐")
+    print(f"│  Session:          {session_ctx.session_name:<57} │")
+    print(f"│  Data Source:      {prov_str:<57} │")
+    print(f"│  Track Temp:       {session_ctx.track_temp_c:4.1f} °C  ·  Ambient: {session_ctx.air_temp_c:4.1f} °C  (Rho: {session_ctx.air_density_kg_m3:.4f} kg/m³)   │")
+    print(f"│  Fuel Load:        {session_ctx.fuel_load_kg:4.1f} kg  ·  Tire: {session_ctx.tire_compound:<6}  (Grip Mult: {session_ctx.track_grip_multiplier:4.2f}x)    │")
+    print(f"│  Real F1 Ref Lap:  {ref_str:<57} │")
+    print("└──────────────────────────────────────────────────────────────────────────────┘")
+
     sim = LapSimulator()
 
     # 1. Baseline
-    res_base = sim.run_simulation(circuit, strategy_mode=StrategyMode.UNCONSTRAINED)
+    res_base = sim.run_simulation(circuit, strategy_mode=StrategyMode.UNCONSTRAINED, session_context=session_ctx)
     deficit = res_base.total_energy_deployed_mj - res_base.total_energy_harvested_mj
 
     # 2. Naive 2026
-    res_naive = sim.run_simulation(circuit, strategy_mode=StrategyMode.NAIVE_BOOST, baseline_result=res_base)
+    res_naive = sim.run_simulation(circuit, strategy_mode=StrategyMode.NAIVE_BOOST, baseline_result=res_base, session_context=session_ctx)
     delta_s = res_naive.lap_time_s - res_base.lap_time_s
 
     # 3. Tactical / Downcharging / Optimal Strategy
     if args.downcharge:
         selected_strategy = StrategyMode.DOWNCHARGING
         strat_label = "2026 Straightaway Downcharge"
-        res_tactical = sim.run_simulation(circuit, strategy_mode=selected_strategy, baseline_result=res_base)
+        res_tactical = sim.run_simulation(circuit, strategy_mode=selected_strategy, baseline_result=res_base, session_context=session_ctx)
     elif args.optimize:
         selected_strategy = StrategyMode.OPTIMAL_CONTROL
         strat_label = "2026 Optimal Control (Pontryagin PMP)"
@@ -71,7 +88,7 @@ def run_single_simulation(track_key: str, args, track_info: dict):
     else:
         selected_strategy = StrategyMode.TACTICAL_MANAGED
         strat_label = "2026 Tactical Managed"
-        res_tactical = sim.run_simulation(circuit, strategy_mode=selected_strategy, baseline_result=res_base)
+        res_tactical = sim.run_simulation(circuit, strategy_mode=selected_strategy, baseline_result=res_base, session_context=session_ctx)
     tact_delta = res_tactical.lap_time_s - res_base.lap_time_s
     time_saved = res_naive.lap_time_s - res_tactical.lap_time_s
 
@@ -164,6 +181,8 @@ def main():
     parser = argparse.ArgumentParser(description="F1 2026 Battery & Energy Dynamics Simulation Engine")
     parser.add_argument("--track", default="monza", help="Circuit key (e.g. monza, lasvegas, baku, spa, monaco, or 'all')")
     parser.add_argument("--round", type=int, default=None, help="Round number (1 to 24) on the F1 calendar")
+    parser.add_argument("--session", choices=["fp1", "fp2", "fp3", "quali", "race"], default="fp1", help="Select weekend session (fp1, fp2, fp3, quali, race)")
+    parser.add_argument("--fetch-live", action=argparse.BooleanOptionalAction, default=True, help="Fetch real empirical weather & benchmarks via OpenF1 API")
     parser.add_argument("--downcharge", action="store_true", help="Enable straight-line ICE generation (downcharging)")
     parser.add_argument("--optimize", action="store_true", help="Use Pontryagin/SQP optimal energy allocation")
     parser.add_argument("--stint", type=int, default=None, help="Simulate a multi-lap race stint of N laps (e.g. --stint 15)")
@@ -264,7 +283,7 @@ def main():
     if args.linkedin_post:
         circuit_key = resolve_circuit_key(args)
         from briefings.linkedin_generator import generate_linkedin_post
-        generate_linkedin_post(circuit_key, "verstappen", "hamilton")
+        generate_linkedin_post(circuit_key, "verstappen", "hamilton", session_type=SessionType(args.session))
         return
 
     if args.list_tracks:

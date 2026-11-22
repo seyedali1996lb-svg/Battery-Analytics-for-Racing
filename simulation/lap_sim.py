@@ -20,12 +20,15 @@ from physics.constants import (
     CAR_MIN_MASS,
     ES_USABLE_CAPACITY_MJ,
     GRAVITY_ACCEL,
+    TIRE_MU_LATERAL_BASE,
+    TIRE_MU_LONGITUDINAL,
 )
 from physics.vehicle import F12026Vehicle
 from physics.aero import AeroMode
 from tracks.track import Circuit
 from .energy_strategy import StrategyMode, StrategyParameters, get_strategy_config
 from .events import EventDetector, SimulationEvent
+from .session_data import SessionContext
 
 
 @dataclass
@@ -45,6 +48,7 @@ class SimulationResult:
     max_thermal_gradient_c: float
     telemetry_df: pd.DataFrame
     events: List[SimulationEvent]
+    session_context: Optional[SessionContext] = None
 
 
 class LapSimulator:
@@ -61,15 +65,26 @@ class LapSimulator:
         initial_battery_temp_c: float = 45.0,
         vehicle_mass_kg: Optional[float] = None,
         custom_strategy_params: Optional[StrategyParameters] = None,
+        session_context: Optional[SessionContext] = None,
     ) -> SimulationResult:
         """
         Executes a complete 3D flying lap simulation for a given circuit and strategy.
+        Optionally conditions vehicle mass, ambient temperature, track grip, and air density
+        on a verified SessionContext (FP1, FP2, FP3, Quali, Race).
         """
-        if vehicle_mass_kg is not None:
-            self.vehicle.mass_kg = vehicle_mass_kg
-
-        if hasattr(circuit, "air_density_kg_m3") and circuit.air_density_kg_m3 is not None:
-            self.vehicle.aero.rho = circuit.air_density_kg_m3
+        if session_context is not None:
+            # Apply empirical session variables
+            effective_mass = CAR_MIN_MASS + session_context.fuel_load_kg
+            self.vehicle.mass_kg = effective_mass
+            self.vehicle.aero.rho = session_context.air_density_kg_m3
+            self.vehicle.battery.ambient_temp_c = session_context.air_temp_c
+            self.vehicle.mu_lat = TIRE_MU_LATERAL_BASE * session_context.track_grip_multiplier
+            self.vehicle.mu_long = TIRE_MU_LONGITUDINAL * session_context.track_grip_multiplier
+        else:
+            if vehicle_mass_kg is not None:
+                self.vehicle.mass_kg = vehicle_mass_kg
+            if hasattr(circuit, "air_density_kg_m3") and circuit.air_density_kg_m3 is not None:
+                self.vehicle.aero.rho = circuit.air_density_kg_m3
 
         config = custom_strategy_params if custom_strategy_params is not None else get_strategy_config(strategy_mode)
         pts = circuit.points
@@ -232,7 +247,7 @@ class LapSimulator:
                 f_net = -f_drag - f_rr - f_grade
                 accel_ms2 = f_net / self.vehicle.mass_kg
                 
-                next_v = max(v_brake_next, math.sqrt(max(1.0, current_v * current_v + 2.0 * accel_ms2 * ds)))
+                next_v = min(v_brake_next, math.sqrt(max(1.0, current_v * current_v + 2.0 * accel_ms2 * ds)))
                 dt = (2.0 * ds) / max(1.0, current_v + next_v)
                 
                 b_telemetry = self.vehicle.battery.step(0.0, dt)
@@ -397,6 +412,7 @@ class LapSimulator:
             max_thermal_gradient_c=float(np.max(gradient_arr)),
             telemetry_df=df,
             events=self.detector.events,
+            session_context=session_context,
         )
 
     def simulate_2024_benchmark(self, circuit: Circuit) -> SimulationResult:
