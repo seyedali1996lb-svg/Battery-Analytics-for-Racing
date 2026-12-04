@@ -33,6 +33,15 @@ def build_index_html(output_path: str = "output/index.html") -> str:
     target_dir = os.path.dirname(os.path.abspath(output_path))
     os.makedirs(target_dir, exist_ok=True)
 
+    static_src = os.path.join(base_dir, "static")
+    static_dst = os.path.join(target_dir, "static")
+    if os.path.isdir(static_src):
+        os.makedirs(static_dst, exist_ok=True)
+        for fname in os.listdir(static_src):
+            src_file = os.path.join(static_src, fname)
+            if os.path.isfile(src_file):
+                shutil.copy2(src_file, os.path.join(static_dst, fname))
+
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html_content)
 

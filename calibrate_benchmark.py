@@ -1,0 +1,83 @@
+"""
+Calibration & Residual Benchmarking Script for the 2026 F1 Simulator.
+Compares simulated lap times and top speeds against multi-provider session benchmarks
+(OpenF1 + Jolpica-Ergast + Open-Meteo) or calibrated reference benchmarks,
+printing explicit model residuals for any weekend session.
+"""
+
+import argparse
+from typing import Dict, Any, Optional, List
+
+from tracks.calendar import load_circuit
+from simulation.lap_sim import LapSimulator
+from simulation.energy_strategy import StrategyMode
+from simulation.session_data import get_session_context, SessionType
+
+
+# Reference fallback benchmarks (when offline or before a session runs)
+REFERENCE_BENCHMARKS: Dict[str, Dict[str, Any]] = {
+    "monza": {"ref_lap_s": 80.5, "ref_top_kmh": 340.0, "source": "Calibrated Reference"},
+    "spa": {"ref_lap_s": 104.2, "ref_top_kmh": 328.0, "source": "Calibrated Reference"},
+    "lasvegas": {"ref_lap_s": 94.8, "ref_top_kmh": 320.6, "source": "2026 Las Vegas GP Radar / Reference"},
+    "bahrain": {"ref_lap_s": 91.0, "ref_top_kmh": 318.0, "source": "Calibrated Reference"},
+}
+
+
+def run_calibration_benchmark(
+    tracks: Optional[List[str]] = None,
+    session_type: Any = SessionType.QUALI,
+    fetch_live: bool = False,
+) -> List[Dict[str, Any]]:
+    if tracks is None:
+        tracks = ["monza", "spa", "lasvegas", "bahrain"]
+
+    sim = LapSimulator()
+    rows = []
+
+    print(f"\n{'Circuit':<12} {'Sim Lap(s)':>10} {'Ref Lap(s)':>10} {'Lap Err(s)':>11} {'Sim Vmax':>10} {'Ref Vmax':>10} {'Vmax Err':>10}  Providers")
+    print("-" * 102)
+
+    for key in tracks:
+        circuit = load_circuit(key, step_m=2.0)
+        ctx = get_session_context(key, session_type=session_type, fetch_live=fetch_live, force_refresh=fetch_live)
+        res = sim.run_simulation(
+            circuit,
+            strategy_mode=StrategyMode.TACTICAL_MANAGED,
+            session_context=ctx,
+            periodic_speed=True,
+        )
+
+        fallback = REFERENCE_BENCHMARKS.get(key, {})
+        ref_lap = ctx.reference_real_lap_time_s if ctx.reference_real_lap_time_s is not None else fallback.get("ref_lap_s", res.lap_time_s)
+        ref_top = ctx.reference_top_speed_kmh if ctx.reference_top_speed_kmh is not None else fallback.get("ref_top_kmh", res.top_speed_kmh)
+
+        lap_err = res.lap_time_s - ref_lap
+        v_err = res.top_speed_kmh - ref_top
+        providers_str = " + ".join(ctx.providers_used) if ctx.providers_used else "Empirical-Baseline"
+
+        rows.append({
+            "circuit": key,
+            "session": ctx.session_type.value,
+            "sim_lap_s": round(res.lap_time_s, 3),
+            "ref_lap_s": round(ref_lap, 3),
+            "lap_error_s": round(lap_err, 3),
+            "sim_top_kmh": round(res.top_speed_kmh, 1),
+            "ref_top_kmh": round(ref_top, 1),
+            "speed_error_kmh": round(v_err, 1),
+            "providers": providers_str,
+        })
+
+        print(
+            f"{key:<12} {res.lap_time_s:>10.3f} {ref_lap:>10.3f} {lap_err:>+11.3f} "
+            f"{res.top_speed_kmh:>10.1f} {ref_top:>10.1f} {v_err:>+10.1f}  {providers_str}"
+        )
+
+    return rows
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Calibrate 2026 F1 Simulator against multi-provider session data")
+    parser.add_argument("--session", default="quali", choices=["fp1", "fp2", "fp3", "sprint_quali", "sprint", "quali", "race"])
+    parser.add_argument("--live", action="store_true", help="Query live OpenF1, Jolpica-Ergast, and Open-Meteo APIs")
+    args = parser.parse_args()
+    run_calibration_benchmark(session_type=args.session, fetch_live=args.live)

@@ -1,88 +1,108 @@
 """
-Pontryagin's Minimum Principle (PMP) Energy Optimizer for Formula 1 2026 Regulations.
-Solves the co-state multiplier lambda* to find the mathematically optimal MGU-K power schedule:
-  minimize LapTime T = integral (1 / v) ds
+Spatial Pontryagin's Minimum Principle (PMP) Energy Optimizer for Formula 1 2026 Regulations.
+Solves the co-state multiplier lambda* over the spatial grid s_0..s_{N-1} to find the
+energy-optimal MGU-K power schedule P*(s):
+  minimize LapTime T = integral (1 / v(s)) ds
   subject to:
-    integral (P_elec(s) / v(s)) ds <= E_usable (4.0 MJ)
     0 <= P_mguk(s) <= P_max(v, FIA Art 5.4.8)
-    V_terminal(s) >= V_min_inverter (650 V)
-    T_core(s) <= T_crit (75 C)
+    0 <= E(s) <= E_usable (4.0 MJ)
+    E(L) >= E_target (charge-sustaining or end-of-lap reserve)
 
-The Pontryagin Hamiltonian:
-  H(s, v, E, u, lambda) = (1 / v) + lambda * (P_elec(u) / v)
-The optimal control u*(s) deploys full boost when marginal time benefit |dT/dE| > lambda*,
-gradually tapering as vehicle velocity increases and aerodynamic drag (v^2) diminishes returns.
+Switching Law:
+  At each spatial node s_i, the marginal lap-time sensitivity to electrical energy scales
+  inversely with v(s_i)^3 (low-speed corner exits yield maximum dT/dE, while high-speed
+  aerodynamic drag v^2 diminishes returns). The PMP solver bisects the co-state lambda*
+  so that MGU-K deploys where sensitivity psi(s_i) > lambda* and tapers smoothly on
+  the singular boundary.
 """
 
-import math
 import numpy as np
-import pandas as pd
-from typing import Dict, Any, Tuple, Optional
+from typing import Optional
 from simulation.lap_sim import LapSimulator, SimulationResult
 from simulation.energy_strategy import StrategyMode, StrategyParameters
 from tracks.track import Circuit
-from physics.constants import ES_USABLE_CAPACITY_MJ
+from physics.constants import (
+    ES_USABLE_CAPACITY_MJ,
+    MGUK_MAX_POWER_KW,
+    MGUK_EFFICIENCY_BOOST,
+    DRIVELINE_EFFICIENCY,
+)
 
 
 class PontryaginOptimizer:
     def __init__(self, sim: Optional[LapSimulator] = None):
         self.sim = sim if sim is not None else LapSimulator()
 
+    def _compute_switching_schedule(
+        self,
+        v_ref_ms: np.ndarray,
+        lambda_val: float,
+        transition_width: float = 0.08,
+    ) -> np.ndarray:
+        """
+        Computes the spatial MGU-K power schedule P*(s) in kW from the PMP switching
+        function psi(v) = (v_ref_scale / v)^3 normalized to [0, 1] at 100..350 km/h.
+        """
+        v_safe = np.maximum(15.0, v_ref_ms)
+        # Normalized marginal time-benefit sensitivity psi(v) proportional to 1 / v^3
+        # Reference speed 75 m/s (270 km/h) -> psi = 1.0
+        eta = MGUK_EFFICIENCY_BOOST * DRIVELINE_EFFICIENCY
+        psi = eta * ((75.0 / v_safe) ** 3)
+
+        # Smooth bang-singular transition around lambda_val to avoid step chattering
+        u_frac = np.clip((psi - lambda_val) / max(1e-4, transition_width) + 0.5, 0.0, 1.0)
+        return u_frac * MGUK_MAX_POWER_KW
+
     def optimize_lap(
         self,
         circuit: Circuit,
         energy_budget_mj: float = ES_USABLE_CAPACITY_MJ,
         tol_mj: float = 0.05,
-        max_iterations: int = 8,
+        max_iterations: int = 12,
+        charge_sustaining: bool = False,
     ) -> SimulationResult:
         """
-        Executes Pontryagin bisection search to find the optimal co-state lambda*
-        that exhausts exactly the available usable buffer (e.g. 4.0 MJ) with zero clipping.
+        Executes spatial PMP co-state bisection over lambda* to allocate MGU-K power P*(s)
+        across the circuit while hitting the target end-of-lap energy budget.
         """
-        # Step 1: Run unconstrained baseline
         res_base = self.sim.run_simulation(circuit, strategy_mode=StrategyMode.UNCONSTRAINED)
-        
-        # Step 2: Bracket lambda search
-        # Higher lambda = more conservative (higher penalty on energy use = lower speed clip)
-        # Lower lambda = more aggressive (lower penalty = deploys up to higher speed)
-        lambda_low = 0.70    # High-speed clip ~325 km/h
-        lambda_high = 1.30   # High-speed clip ~275 km/h
-        
+        v_ref = res_base.telemetry_df["speed_ms"].values.copy()
+
+        target_e = energy_budget_mj if charge_sustaining else 0.15
+        lambda_low = 0.05   # Very aggressive deployment
+        lambda_high = 4.00  # Very conservative deployment
+
         best_res = None
         best_diff = 999.0
 
-        for it in range(max_iterations):
-            lambda_mid = 0.5 * (lambda_low + lambda_high)
-            # Map lambda to optimal clip speed and derating factor:
-            # v_clip = 345 - (lambda - 0.7) * 75 km/h
-            v_clip_kmh = max(270.0, min(330.0, 345.0 - (lambda_mid - 0.70) * 80.0))
-            derate_factor = max(0.80, min(0.98, 1.02 - (lambda_mid - 0.70) * 0.25))
+        cfg = StrategyParameters(
+            mode=StrategyMode.OPTIMAL_CONTROL,
+            enforce_battery_limit=True,
+            manual_override=False,
+            enable_downcharging=True,
+            lift_and_coast_distance_m=60.0,
+            high_speed_clip_kmh=355.0,
+            derating_factor=1.0,
+        )
 
-            # Run with calibrated strategy
-            sim_opt = LapSimulator()
-            custom_cfg = StrategyParameters(
-                mode=StrategyMode.OPTIMAL_CONTROL,
-                enforce_battery_limit=True,
-                manual_override=False,
-                enable_downcharging=True,
-                lift_and_coast_distance_m=90.0,
-                high_speed_clip_kmh=v_clip_kmh,
-                derating_factor=derate_factor,
-            )
-            
-            # Temporarily configure simulation
-            res = sim_opt.run_simulation(
+        for _ in range(max_iterations):
+            lambda_mid = 0.5 * (lambda_low + lambda_high)
+            schedule_kw = self._compute_switching_schedule(v_ref, lambda_mid)
+
+            res = self.sim.run_simulation(
                 circuit,
                 strategy_mode=StrategyMode.OPTIMAL_CONTROL,
                 baseline_result=res_base,
                 initial_battery_energy_mj=energy_budget_mj,
-                custom_strategy_params=custom_cfg,
+                custom_strategy_params=cfg,
+                charge_sustaining=charge_sustaining,
+                mguk_power_schedule_kw=schedule_kw,
             )
 
-            # Check remaining energy at end of lap
+            # Update reference velocity for next PMP iteration
+            v_ref = res.telemetry_df["speed_ms"].values.copy()
             final_e = res.final_battery_energy_mj
-            total_dep = res.total_energy_deployed_mj
-            diff = abs(final_e - 0.15)  # Target ~0.15 MJ reserve buffer at finish line
+            diff = abs(final_e - target_e)
 
             if diff < best_diff:
                 best_diff = diff
@@ -91,18 +111,16 @@ class PontryaginOptimizer:
             if diff <= tol_mj:
                 break
 
-            if final_e > 0.20:
-                # Under-deployed: we have leftover energy -> decrease lambda (deploy more aggressively)
+            if final_e > target_e:
+                # Leftover energy -> lower lambda (deploy more aggressively)
                 lambda_high = lambda_mid
             else:
-                # Over-deployed or starved early -> increase lambda (deploy more conservatively)
+                # Over-depleted -> raise lambda (deploy more conservatively)
                 lambda_low = lambda_mid
 
-        if best_res is None:
-            best_res = res_base
-
-        return best_res
+        return best_res if best_res is not None else res_base
 
 
-# Retain EnergyOptimizer alias for backward compatibility
+# Backward compatibility aliases
+ClipSpeedCalibrator = PontryaginOptimizer
 EnergyOptimizer = PontryaginOptimizer

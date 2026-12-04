@@ -1,0 +1,18 @@
+{
+  "circuit_key": "lusail",
+  "session_type": "fp1",
+  "session_name": "LUSAIL \u00b7 Free Practice 1 (Baseline & Systems Check)",
+  "provenance_source": "OpenF1 Live REST API (Session #11421: Practice 1) + FIA 2026 Forward Dynamics Simulation",
+  "is_live_data": true,
+  "air_temp_c": 26.0,
+  "track_temp_c": 30.6,
+  "air_pressure_mbar": 1016.7,
+  "air_density_kg_m3": 1.1746,
+  "track_grip_multiplier": 0.96,
+  "fuel_load_kg": 75.0,
+  "tire_compound": "HARD",
+  "energy_management_objective": "Aero mapping & thermal calibration; baseline battery cycling",
+  "reference_real_lap_time_s": 83.217,
+  "reference_driver_name": "Kimi ANTONELLI (Mercedes)",
+  "notes": "Low grip baseline with heavy fuel load and conservative power curves."
+}

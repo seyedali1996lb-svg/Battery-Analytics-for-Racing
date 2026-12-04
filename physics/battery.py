@@ -8,7 +8,7 @@ Incorporates Molicel P45B Motorsport Cell Parameters from Parthion (Intelligent 
 - Temperature and State of Charge dependent internal resistance: R_int(T, SoC)
 - Dual-node thermal state: Core (Jelly-roll) vs Surface (Casing) thermal gradient
 - Bernardi irreversible Joule (I^2 R) + entropic reversible heating
-- Anode Lithium Plating Overpotential monitoring under 350 kW kinetic braking regen
+- Empirical Anode Lithium Plating Risk Proxy under 350 kW kinetic braking regen
 - Liquid cooling jacket heat rejection model with convective coolant circulation
 """
 
@@ -24,6 +24,7 @@ from .constants import (
     ES_NOMINAL_VOLTAGE,
     ES_INTERNAL_RESISTANCE,
     ES_MASS_KG,
+    ES_PACK_PARALLEL,
     ES_SPECIFIC_HEAT,
 )
 
@@ -74,6 +75,7 @@ class AdvancedEnergyStoreModel:
         base_internal_resistance: float = ES_INTERNAL_RESISTANCE,
         pack_mass_kg: float = ES_MASS_KG,
         specific_heat: float = ES_SPECIFIC_HEAT,
+        pack_parallel: int = ES_PACK_PARALLEL,
         initial_energy_mj: float = ES_USABLE_CAPACITY_MJ,
         initial_temp_c: float = 45.0,
         cooling_capacity_kw: float = 7.5,
@@ -90,6 +92,7 @@ class AdvancedEnergyStoreModel:
         self.r0 = base_internal_resistance
         self.pack_mass_kg = pack_mass_kg
         self.cp = specific_heat
+        self.pack_parallel = max(1, int(pack_parallel))
         self.cooling_capacity_kw = cooling_capacity_kw
         self.r_th_internal = r_th_internal
         self.t_crit = critical_core_temp_c
@@ -113,6 +116,8 @@ class AdvancedEnergyStoreModel:
         self.total_energy_deployed_mj = 0.0
         self.total_energy_harvested_mj = 0.0
         self.total_joule_heat_loss_mj = 0.0
+        self.total_inverter_loss_mj = 0.0
+        self.total_energy_drained_mj = 0.0
 
     def reset(self, initial_energy_mj: float = ES_USABLE_CAPACITY_MJ, initial_temp_c: float = 45.0):
         self.energy_mj = initial_energy_mj
@@ -123,6 +128,8 @@ class AdvancedEnergyStoreModel:
         self.total_energy_deployed_mj = 0.0
         self.total_energy_harvested_mj = 0.0
         self.total_joule_heat_loss_mj = 0.0
+        self.total_inverter_loss_mj = 0.0
+        self.total_energy_drained_mj = 0.0
 
     def get_open_circuit_voltage(self, soc_norm: float) -> float:
         """
@@ -270,28 +277,33 @@ class AdvancedEnergyStoreModel:
         joule_heat_w = (current_a ** 2) * r_int
         joule_heat_kw = joule_heat_w / 1000.0
 
-        # Lithium Plating Overpotential Monitoring (Under Negative/Regen current)
+        # Empirical Lithium Plating Risk Proxy (linear current/temperature heuristic)
         is_plating_risk = False
         plating_overpotential_mv = 120.0
         if effective_power_kw < 0:
-            i_cell = abs(current_a) / 2.0  # 2p topology equivalent
+            i_cell = abs(current_a) / max(1, self.pack_parallel)
             plating_overpotential_mv = 140.0 - (i_cell * 0.65) + 0.8 * (self.temp_core_c - 25.0)
             if plating_overpotential_mv < 0.0:
                 is_plating_risk = True
 
         # Energy update
+        prev_energy_mj = self.energy_mj
         if effective_power_kw >= 0.0:
             drain_kw = effective_power_kw + joule_heat_kw + inv_loss_kw
             delta_e_mj = (drain_kw * dt) / 1000.0
             self.energy_mj = max(0.0, self.energy_mj - delta_e_mj)
+            actual_drain_mj = prev_energy_mj - self.energy_mj
+            self.total_energy_drained_mj += actual_drain_mj
             self.total_energy_deployed_mj += (effective_power_kw * dt) / 1000.0
         else:
             harvest_kw = max(0.0, abs(effective_power_kw) - joule_heat_kw - inv_loss_kw)
             delta_e_mj = (harvest_kw * dt) / 1000.0
             self.energy_mj = min(self.usable_capacity_mj, self.energy_mj + delta_e_mj)
-            self.total_energy_harvested_mj += delta_e_mj
+            actual_harvest_mj = self.energy_mj - prev_energy_mj
+            self.total_energy_harvested_mj += actual_harvest_mj
 
         self.total_joule_heat_loss_mj += (joule_heat_kw * dt) / 1000.0
+        self.total_inverter_loss_mj += (inv_loss_kw * dt) / 1000.0
 
         # Dual-Node Electro-Thermal ODE with 1D Dielectric Immersion Fluid Flow
         # Core-to-surface internal conduction

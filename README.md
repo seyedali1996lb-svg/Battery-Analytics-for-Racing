@@ -12,9 +12,9 @@ An independent motorsport engineering analytics, optimal control, and telemetry 
    - **FIA Article 5.4.9 Manual Override Mode (MOM)**: Extended push-to-pass override holding 350 kW up to 337 km/h before tapering to 0 kW at 355 km/h.
    - **Active Aerodynamics**: Z-Mode (cornering downforce) vs. X-Mode (55% drag reduction on straights).
    - **Dual-Node Electro-Thermal Battery Dynamics**: 4.0 MJ usable window, C-rate tracking (**184C–210C peak**), calibrated $3.5\text{ m}\Omega$ internal resistance Joule heating ($I^2 R \approx 1.5 - 3.5\text{ kW}$) + 98% SiC inverter loss dissipation, and core-to-surface thermal gradients.
-   - **Braking Kinetic Recovery & Anode Overpotential**: 350 kW brake-by-wire regeneration monitored against graphite anode lithium plating boundaries ($\eta_{\text{plating}} < 0\text{ mV}$).
-   - **Optimal Control Allocation**: Pontryagin's Minimum Principle (PMP) numerical optimizer solving for energy-optimal deployment profiles $P^*(s)$.
-   - **Bayesian Tire Degradation & Stints**: Quadratic thermal wear across Soft, Medium, and Hard compounds with cliff detection.
+   - **Braking Kinetic Recovery & Plating Risk Proxy**: 350 kW brake-by-wire regeneration monitored against an empirical linear anode plating risk proxy ($\eta_{\text{plating}} < 0\text{ mV}$).
+   - **Optimal Control Allocation**: Spatial Pontryagin's Minimum Principle (PMP) numerical optimizer solving for energy-optimal deployment profiles $P^*(s)$ over $1/v^3$ sensitivity.
+   - **Empirical Tire Wear & Stints**: Multi-lap stint stepping with quadratic thermal wear across Soft, Medium, and Hard compounds, AR(1) pace noise, and cliff detection.
 
 2. **Complete 24-Circuit 2026 Championship Registry (`/tracks`)**
    - Full 2026 calendar (Monza, Spa, Monaco, Silverstone, Suzuka, Interlagos, COTA, etc.) calibrated to exact FIA circuit lengths.
@@ -24,7 +24,8 @@ An independent motorsport engineering analytics, optimal control, and telemetry 
    - **Unified 24-Circuit Web Hub (`output/index.html`)**: Complete interactive simulation dashboard with dark/light mode, 60–144 FPS offscreen-cached rendering, 3D elevation ribbon visualization, and live ECU tuning.
    - **Driver Battle Studio**: Head-to-head tactical comparison between all 20 drivers and 10 constructors on the 2026 grid.
    - **Publication & Content Engine**: 6-slide $1080 \times 1080$ carousel generation and automated technical storytelling briefs.
-   - **Hardware-in-the-Loop (HIL) Dyno Exporter**: Synchronized 17-channel CSV telemetry export.
+   - **Synthetic Telemetry Exporter**: Synchronized 17-channel CSV telemetry export (`EXPORT SYNTHETIC TELEMETRY CSV`).
+   - **Multi-Provider Weekend Session Ingestion (`simulation/session_data.py`)**: Pulls live weather, lap times, speed traps, and tire compounds from **OpenF1**, **Jolpica-Ergast**, and **Open-Meteo** across all 7 weekend sessions (`fp1`, `fp2`, `fp3`, `sprint_quali`, `sprint`, `quali`, `race`), with calibrated offline fallbacks.
 
 4. **Incident Reconstruction & Control Failure Modeling (`render/incident_plot.py`)**
    - **Las Vegas Turn 14 Case Study**: First-principles forward dynamics reconstruction of Antonelli's Lap 49/50 energy recovery failure.
@@ -99,7 +100,7 @@ Battery Racing/
 │   ├── events.py                 # Telemetry event detector (cliffs, plating, tapers)
 │   ├── lap_sim.py                # Forward Euler numerical lap time & energy integrator
 │   ├── optimizer.py              # Pontryagin's Minimum Principle (PMP) optimal solver
-│   └── stint_sim.py              # Bayesian tire degradation & multi-lap stint wear
+│   └── stint_sim.py              # Empirical quadratic tire wear & multi-lap stint engine
 ├── tracks/                       # 24 Grand Prix Circuit Registry
 │   ├── calendar.py               # Complete 2026 FIA World Championship calendar
 │   ├── circuits.py               # Closed 3D geometries, corner apexes, elevation profiles
@@ -123,10 +124,13 @@ Battery Racing/
 ├── output/                       # Compiled assets & precomputed championship datasets
 │   ├── antonelli_turn14_incident_reconstruction.png # Executive 3-panel incident figure
 │   ├── championship_data.json    # Precomputed master 24-race telemetry dataset
-│   ├── championship_data.js      # Direct file:/// browser bundle
+│   ├── championship_data.js      # Full dataset bundle
+│   ├── tracks/                   # Per-circuit on-demand JSON/JS chunks + manifest
+│   ├── static/                   # Modular Web Hub CSS (hub.css) & JS (hub.js)
 │   └── index.html                # Unified Interactive 24-Circuit Web Hub
+├── calibrate_benchmark.py        # Multi-provider residual calibration benchmark
 ├── run_engine.py                 # Unified CLI entrypoint
-└── test_sim.py                   # Verification suite & baseline benchmark tests
+└── test_sim.py                   # Automated physics-invariant verification suite
 ```
 
 ---
@@ -156,7 +160,7 @@ The unified CLI entrypoint `run_engine.py` supports comprehensive configuration:
 | `--round` | `<int>` | Select circuit by championship round number (1 to 24) | `--round 16` |
 | `--all-tracks` | *(flag)* | Sequentially simulate all 24 Grand Prix circuits | `--all-tracks` |
 | `--optimize` | *(flag)* | Solve energy allocation using Pontryagin's Minimum Principle | `--track monza --optimize` |
-| `--stint` | `<laps>` | Run Bayesian quadratic tire degradation across Soft/Med/Hard compounds | `--track spa --stint 20` |
+| `--stint` | `<laps>` | Run multi-lap stint with empirical quadratic tire wear across Soft/Med/Hard | `--track spa --stint 20` |
 | `--build-dataset`| *(flag)* | Recompute the master 24-race dataset in parallel across CPU cores | `--build-dataset` |
 | `--web-hub` | *(flag)* | Compile the production single-file Web Hub (`output/index.html`) | `--web-hub` |
 | `--open` | *(flag)* | Automatically open generated visualizations in your default browser | `--track monza --open` |
@@ -177,8 +181,8 @@ m_{\text{core}} C_{p} \frac{dT_{\text{core}}}{dt} &= I^2 R_{\text{int}}(T, \text
 m_{\text{surf}} C_{p} \frac{dT_{\text{surface}}}{dt} &= \frac{T_{\text{core}} - T_{\text{surface}}}{R_{\text{th}}} - \dot{Q}_{\text{coolant}}
 \end{aligned}$$
 
-### 3. Butler-Volmer Lithium Plating Boundary
-$$\eta_{\text{plating}} = \Phi_{\text{solid}} - \Phi_{\text{electrolyte}} - U_{\text{eq}}(\text{SoC}) < 0\text{ mV vs Li/Li}^+ \implies \text{Metallic Dendrite Plating}$$
+### 3. Empirical Lithium Plating Risk Proxy
+$$\eta_{\text{plating}} \approx 140 - 0.65\,I_{\text{cell}} + 0.8\,(T_{\text{core}} - 25) < 0\text{ mV} \implies \text{Plating Risk Flag}$$
 
 ### 4. FIA Article 5.4.8 Speed Tapering Envelope
 Under the FIA 2026 Power Unit regulations, electric boost is speed-derated on straights:

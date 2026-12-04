@@ -98,6 +98,7 @@ class F12026Vehicle:
         manual_override: bool = False,
         derating_factor: float = 1.0,
         enable_downcharging: bool = False,
+        curvature: float = 0.0,
     ) -> Tuple[float, PowerUnitState, AeroForces, float]:
         """
         Calculate forward acceleration incorporating 3D slope grade force and two-way battery feedback.
@@ -135,9 +136,17 @@ class F12026Vehicle:
         # Normal force on tires with slope: F_z = m*g*cos(theta) + F_downforce
         f_gravity_normal = self.mass_kg * GRAVITY_ACCEL * math.cos(slope_angle_rad)
         f_normal = f_gravity_normal + aero.downforce_n
-        
+
+        # Combined-slip friction ellipse coupling: (ay/ay_max)^2 + (ax/ax_max)^2 <= 1
+        long_grip_factor = 1.0
+        if curvature > 0.0:
+            a_lat = (speed_ms ** 2) * curvature
+            a_lat_max = max(0.1, (self.mu_lat * f_normal) / self.mass_kg)
+            lat_ratio = min(0.98, a_lat / a_lat_max)
+            long_grip_factor = math.sqrt(max(0.0, 1.0 - (lat_ratio ** 2)))
+
         # Maximum tire tractive grip limit
-        f_traction_max = self.mu_long * f_normal
+        f_traction_max = self.mu_long * f_normal * long_grip_factor
         f_tractive = min(f_engine, f_traction_max)
         
         # Resistances
@@ -158,17 +167,26 @@ class F12026Vehicle:
         aero_mode: AeroMode = AeroMode.Z_MODE,
         slope_angle_rad: float = 0.0,
         target_bbias_pct: float = 56.0,
+        curvature: float = 0.0,
     ) -> Tuple[float, float, float, AeroForces, BrakeByWireState]:
         """
-        Calculate maximum braking deceleration incorporating 3D slope grade force
-        and dynamic rear-axle Brake-by-Wire (BBW) regeneration migration.
+        Calculate maximum braking deceleration incorporating 3D slope grade force,
+        combined-slip friction ellipse, and dynamic rear-axle Brake-by-Wire (BBW) regen.
         """
         aero = self.aero.calculate_forces(speed_ms, aero_mode)
         f_gravity_normal = self.mass_kg * GRAVITY_ACCEL * math.cos(slope_angle_rad)
         f_normal = f_gravity_normal + aero.downforce_n
-        
+
+        # Combined-slip friction ellipse for trail braking
+        long_grip_factor = 1.0
+        if curvature > 0.0:
+            a_lat = (speed_ms ** 2) * curvature
+            a_lat_max = max(0.1, (self.mu_lat * f_normal) / self.mass_kg)
+            lat_ratio = min(0.98, a_lat / a_lat_max)
+            long_grip_factor = math.sqrt(max(0.0, 1.0 - (lat_ratio ** 2)))
+
         # Tire braking grip
-        f_tire_brake_max = self.mu_long * f_normal
+        f_tire_brake_max = self.mu_long * f_normal * long_grip_factor
         
         f_drag = aero.drag_n
         f_rr = self.calculate_rolling_resistance(speed_ms, f_normal)

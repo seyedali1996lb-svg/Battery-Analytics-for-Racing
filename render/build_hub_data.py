@@ -38,24 +38,29 @@ def simulate_circuit_worker(args):
     from simulation.stint_sim import StintSimulator
     from physics.teams import GRID_2026, get_all_drivers
 
+    from simulation.session_data import get_session_context, SessionType
+
     info = TRACK_REGISTRY[key]
     round_no = info["round"]
     gp_name = info["gp_title"]
     print(f"  [Round {round_no:02d}/24] Simulating {gp_name} ({info['country']})...")
 
+    # Load cached real session context (OpenF1 / Jolpica / Open-Meteo) when available, else empirical baseline
+    session_ctx = get_session_context(key, session_type=SessionType.QUALI, fetch_live=False)
+
     sim = LapSimulator()
     circuit = info["builder"](step_m=2.0)
     
     # 1. Baseline
-    res_base = sim.run_simulation(circuit, strategy_mode=StrategyMode.UNCONSTRAINED)
+    res_base = sim.run_simulation(circuit, strategy_mode=StrategyMode.UNCONSTRAINED, session_context=session_ctx)
     # 2. Naive 2026
-    res_naive = sim.run_simulation(circuit, strategy_mode=StrategyMode.NAIVE_BOOST, baseline_result=res_base)
+    res_naive = sim.run_simulation(circuit, strategy_mode=StrategyMode.NAIVE_BOOST, baseline_result=res_base, session_context=session_ctx)
     # 3. Tactical
-    res_tact = sim.run_simulation(circuit, strategy_mode=StrategyMode.TACTICAL_MANAGED, baseline_result=res_base)
+    res_tact = sim.run_simulation(circuit, strategy_mode=StrategyMode.TACTICAL_MANAGED, baseline_result=res_base, session_context=session_ctx)
     # 4. Downcharge
-    res_down = sim.run_simulation(circuit, strategy_mode=StrategyMode.DOWNCHARGING, baseline_result=res_base)
+    res_down = sim.run_simulation(circuit, strategy_mode=StrategyMode.DOWNCHARGING, baseline_result=res_base, session_context=session_ctx)
     # 5. Manual Override Mode (FIA Article 5.4.9)
-    res_override = sim.run_simulation(circuit, strategy_mode=StrategyMode.MANUAL_OVERRIDE, baseline_result=res_base)
+    res_override = sim.run_simulation(circuit, strategy_mode=StrategyMode.MANUAL_OVERRIDE, baseline_result=res_base, session_context=session_ctx)
     # 6. Historical 2024 V6 Turbo-Hybrid (630 kW ICE + 120 kW MGU-K + MGU-H continuous)
     res_2024 = sim.simulate_2024_benchmark(circuit)
     # 7. Pontryagin Optimal Control Allocation
@@ -72,24 +77,14 @@ def simulate_circuit_worker(args):
 
     delta_speed = (df_n["speed_kmh"].values - df_b["speed_kmh"].values).tolist()
 
-    # Calculate 20-Car Grid Standings for this circuit
+    # Calculate 20-Car Grid Standings using the unified driver_battle simulation engine
+    from simulation.driver_battle import simulate_full_grid_shootout
+    shootout = simulate_full_grid_shootout(circuit)
     grid_standings = []
-    for d in get_all_drivers():
-        team = GRID_2026.get(d.team_id)
-        dt_ice = -(team.ice_power_kw - 400.0) * 0.018 if team else 0.0
-        dt_aero = -(team.x_mode_drag_reduction_pct - 55.0) * 0.035 if team else 0.0
-        dt_driver = -d.regen_efficiency_bonus * 8.0 - d.reaction_bias_ms * 0.001
-        
-        if d.tactical_style.value == "smart_clip":
-            base_lap = res_tact.lap_time_s
-        elif d.tactical_style.value == "hybrid_downcharge":
-            base_lap = res_down.lap_time_s
-        elif d.tactical_style.value == "balanced":
-            base_lap = res_tact.lap_time_s + 0.08
-        else:  # aggressive_burst
-            base_lap = res_naive.lap_time_s
-            
-        driver_lap = round(base_lap + dt_ice + dt_aero + dt_driver, 3)
+    for entry in shootout:
+        d = entry["driver"]
+        team = entry["team"]
+        gap_val = entry["gap_to_pole_s"]
         grid_standings.append({
             "driver_id": d.id,
             "code": d.short_code,
@@ -97,16 +92,12 @@ def simulate_circuit_worker(args):
             "name": d.name,
             "team": team.name if team else "Formula 1",
             "color": team.primary_color if team else "#E10600",
-            "lap_time": driver_lap,
+            "lap_time": round(entry["lap_time_s"], 3),
             "style": d.tactical_style.value,
-            "top_speed": round(float(res_naive.top_speed_kmh + (team.ice_power_kw - 400.0)*0.08 if team else res_naive.top_speed_kmh), 1),
+            "top_speed": round(float(entry["top_speed_kmh"]), 1),
+            "rank": entry["position"],
+            "gap": f"+{gap_val:.3f}s" if gap_val > 0.0001 else "POLE",
         })
-    grid_standings.sort(key=lambda x: x["lap_time"])
-    p1_time = grid_standings[0]["lap_time"]
-    for rank, g in enumerate(grid_standings, 1):
-        g["rank"] = rank
-        gap_val = g["lap_time"] - p1_time
-        g["gap"] = f"+{gap_val:.3f}s" if gap_val > 0.0001 else "POLE"
 
     # Extract Corner Apexes
     corners_data = []
@@ -438,14 +429,72 @@ def build_championship_hub_data(output_json_path: str = "output/championship_dat
     with open(output_js_path, "w", encoding="utf-8") as f:
         f.write("window.F1_CHAMPIONSHIP_DATA = " + json.dumps(championship_data) + ";")
 
+    # Split into lightweight manifest + per-circuit chunks for on-demand loading
+    tracks_dir = os.path.join(os.path.dirname(os.path.abspath(output_json_path)), "tracks")
+    split_championship_dataset(championship_data, tracks_dir=tracks_dir)
+
     file_size_mb = os.path.getsize(output_json_path) / (1024 * 1024)
     print("\n" + "=" * 78)
     print(f"  DATASET GENERATED SUCCESSFULLY -> {output_json_path} ({file_size_mb:.2f} MB)")
-    print(f"  Includes all 24 championship rounds with 3D elevation and dual thermals.")
+    print(f"  Per-track on-demand chunks written -> {tracks_dir}")
     print("=" * 78)
     return championship_data
 
 
+def split_championship_dataset(
+    championship_data: dict,
+    tracks_dir: str = "output/tracks",
+) -> dict:
+    """
+    Splits the monolithic championship dataset into a lightweight manifest
+    (manifest.json / manifest.js) and per-circuit JSON/JS bundles (tracks/<key>.json|js)
+    for fast on-demand loading under both HTTP and file:/// protocols.
+    """
+    os.makedirs(tracks_dir, exist_ok=True)
+    circuits = championship_data.get("circuits", {})
+    circuit_index = {}
+
+    for key, cdata in circuits.items():
+        circuit_index[key] = {
+            "round": cdata.get("round", 0),
+            "gp_title": cdata.get("gp_title", key),
+            "country": cdata.get("country", ""),
+            "lap_time_base": cdata.get("lap_time_base", 0.0),
+            "lap_time_naive": cdata.get("lap_time_naive", 0.0),
+            "lap_time_tactical": cdata.get("lap_time_tactical", 0.0),
+        }
+        t_json = os.path.join(tracks_dir, f"{key}.json")
+        t_js = os.path.join(tracks_dir, f"{key}.js")
+        payload = json.dumps(cdata)
+        with open(t_json, "w", encoding="utf-8") as f:
+            f.write(payload)
+        with open(t_js, "w", encoding="utf-8") as f:
+            f.write(f'window.F1_TRACK_CACHE = window.F1_TRACK_CACHE || {{}}; window.F1_TRACK_CACHE["{key}"] = {payload};')
+
+    manifest = {
+        "season": championship_data.get("season", 2026),
+        "regulation_defaults": championship_data.get("regulation_defaults", {}),
+        "teams": championship_data.get("teams", {}),
+        "drivers": championship_data.get("drivers", []),
+        "circuit_index": circuit_index,
+    }
+    m_json = os.path.join(tracks_dir, "manifest.json")
+    m_js = os.path.join(tracks_dir, "manifest.js")
+    m_payload = json.dumps(manifest)
+    with open(m_json, "w", encoding="utf-8") as f:
+        f.write(m_payload)
+    with open(m_js, "w", encoding="utf-8") as f:
+        f.write(f"window.F1_CHAMPIONSHIP_MANIFEST = {m_payload};")
+
+    return manifest
+
+
 if __name__ == "__main__":
-    build_championship_hub_data()
+    if "--split-only" in sys.argv and os.path.exists("output/championship_data.json"):
+        with open("output/championship_data.json", "r", encoding="utf-8") as f:
+            data = json.load(f)
+        m = split_championship_dataset(data)
+        print(f"[Split Complete] {len(m['circuit_index'])} per-track bundles written to output/tracks/")
+    else:
+        build_championship_hub_data()
 

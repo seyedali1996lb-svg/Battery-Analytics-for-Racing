@@ -11,7 +11,7 @@ class StrategyMode(Enum):
     NAIVE_BOOST = "2026 Naive Deployment (Immediate 350 kW Boost -> Starvation)"
     TACTICAL_MANAGED = "2026 Tactical Management (Lift & Coast + High-Speed Clipping)"
     DOWNCHARGING = "2026 Straightaway Downcharging (ICE Charges MGU-K on Straights)"
-    OPTIMAL_CONTROL = "2026 Mathematical Optimal Control (SQP Energy Allocation)"
+    OPTIMAL_CONTROL = "2026 Calibrated Clip & Derate Strategy"
     MANUAL_OVERRIDE = "2026 Manual Override Mode (FIA Art 5.4.9 Overtake Boost)"
 
 

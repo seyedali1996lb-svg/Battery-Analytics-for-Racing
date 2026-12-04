@@ -19,6 +19,7 @@ from typing import List, Dict, Optional, Tuple
 from physics.constants import (
     CAR_MIN_MASS,
     ES_USABLE_CAPACITY_MJ,
+    ES_MAX_HARVEST_PER_LAP_MJ,
     GRAVITY_ACCEL,
     TIRE_MU_LATERAL_BASE,
     TIRE_MU_LONGITUDINAL,
@@ -49,6 +50,9 @@ class SimulationResult:
     telemetry_df: pd.DataFrame
     events: List[SimulationEvent]
     session_context: Optional[SessionContext] = None
+    initial_battery_energy_mj: float = ES_USABLE_CAPACITY_MJ
+    net_battery_delta_mj: float = 0.0
+    is_charge_sustaining: bool = False
 
 
 class LapSimulator:
@@ -66,6 +70,12 @@ class LapSimulator:
         vehicle_mass_kg: Optional[float] = None,
         custom_strategy_params: Optional[StrategyParameters] = None,
         session_context: Optional[SessionContext] = None,
+        periodic_speed: bool = True,
+        charge_sustaining: bool = False,
+        max_harvest_per_lap_mj: Optional[float] = ES_MAX_HARVEST_PER_LAP_MJ,
+        mguk_power_schedule_kw: Optional[np.ndarray] = None,
+        fault_windows: Optional[List[Tuple[float, float, str, float]]] = None,
+        initial_speed_ms: Optional[float] = None,
     ) -> SimulationResult:
         """
         Executes a complete 3D flying lap simulation for a given circuit and strategy.
@@ -119,7 +129,7 @@ class LapSimulator:
                 slope = pts[i].slope_angle_rad
                 
                 decel_ms2, _, _, _, _ = self.vehicle.calculate_braking_deceleration(
-                    v_next, aero_mode=AeroMode.Z_MODE, slope_angle_rad=slope
+                    v_next, aero_mode=AeroMode.Z_MODE, slope_angle_rad=slope, curvature=pts[i].curvature
                 )
                 
                 v_max_entry = math.sqrt(max(1.0, v_next * v_next + 2.0 * decel_ms2 * ds))
@@ -147,15 +157,8 @@ class LapSimulator:
             battery_cap = 999.0
             start_energy = 999.0
 
-        v_initial_seed = min(v_corner_limit[-1], v_brake[0])
-        current_v = v_initial_seed
-
-        self.vehicle.battery.usable_capacity_mj = battery_cap
-        self.vehicle.battery.reset(
-            initial_energy_mj=start_energy,
-            initial_temp_c=initial_battery_temp_c,
-        )
-        self.detector.reset()
+        v_initial_seed = initial_speed_ms if initial_speed_ms is not None else min(v_corner_limit[-1], v_brake[0])
+        e_initial_seed = start_energy
 
         # Telemetry record arrays
         time_arr = np.zeros(N)
@@ -193,166 +196,231 @@ class LapSimulator:
         is_taper_arr = np.zeros(N, dtype=bool)
         is_downcharging_arr = np.zeros(N, dtype=bool)
 
+        max_passes = 4 if (periodic_speed or charge_sustaining) else 1
         current_time = 0.0
+        current_v = v_initial_seed
 
-        for i in range(N):
-            pt = pts[i]
-            next_idx = (i + 1) % N
-            v_brake_next = v_brake[next_idx]
-            speed_kmh = current_v * 3.6
-            slope = pt.slope_angle_rad
+        for _pass_idx in range(max_passes):
+            v_start_pass = v_initial_seed
+            e_start_pass = e_initial_seed
+            current_v = v_start_pass
+            current_time = 0.0
+            aero_mode_arr = []
 
-            base_v_kmh = None
-            if baseline_result is not None:
-                base_v_kmh = baseline_result.telemetry_df["speed_kmh"].iloc[i]
-
-            is_braking = (current_v > v_brake_next + 0.05)
-            is_coasting = False
-
-            if not is_braking and config.lift_and_coast_distance_m > 0.0:
-                if dist_to_braking[i] <= config.lift_and_coast_distance_m and speed_kmh > 240.0:
-                    is_coasting = True
-
-            if is_braking:
-                aero_mode = AeroMode.Z_MODE
-                decel_ms2, regen_elec_kw, friction_kw, aero, bbw_state = self.vehicle.calculate_braking_deceleration(
-                    current_v, aero_mode=aero_mode, slope_angle_rad=slope
-                )
-                bbias_hyd_arr[i] = bbw_state.hydraulic_brake_bias_pct
-                bbias_total_arr[i] = bbw_state.total_effective_brake_bias_pct
-                rear_regen_nm_arr[i] = bbw_state.rear_regen_torque_nm
-                
-                next_v = max(v_brake_next, math.sqrt(max(1.0, current_v * current_v - 2.0 * decel_ms2 * ds)))
-                dt = (2.0 * ds) / max(1.0, current_v + next_v)
-                
-                b_telemetry = self.vehicle.battery.step(-regen_elec_kw, dt)
-                
-                pu_ice_kw = 0.0
-                pu_mguk_kw = -regen_elec_kw
-                pu_total_kw = 0.0
-                elec_draw_kw = -regen_elec_kw
-                accel_g = -decel_ms2 / GRAVITY_ACCEL
-                f_grade = self.vehicle.mass_kg * GRAVITY_ACCEL * math.sin(slope)
-                starved = False
-                tapered = False
-                downcharging = False
-
-            elif is_coasting:
-                aero_mode = AeroMode.X_MODE if pt.is_straight else AeroMode.Z_MODE
-                aero = self.vehicle.aero.calculate_forces(current_v, aero_mode)
-                f_normal = self.vehicle.mass_kg * GRAVITY_ACCEL * math.cos(slope) + aero.downforce_n
-                f_drag = aero.drag_n
-                f_rr = self.vehicle.calculate_rolling_resistance(current_v, f_normal)
-                f_grade = self.vehicle.mass_kg * GRAVITY_ACCEL * math.sin(slope)
-                f_net = -f_drag - f_rr - f_grade
-                accel_ms2 = f_net / self.vehicle.mass_kg
-                
-                next_v = min(v_brake_next, math.sqrt(max(1.0, current_v * current_v + 2.0 * accel_ms2 * ds)))
-                dt = (2.0 * ds) / max(1.0, current_v + next_v)
-                
-                b_telemetry = self.vehicle.battery.step(0.0, dt)
-                pu_ice_kw = 0.0
-                pu_mguk_kw = 0.0
-                pu_total_kw = 0.0
-                elec_draw_kw = 0.0
-                accel_g = accel_ms2 / GRAVITY_ACCEL
-                starved = False
-                tapered = False
-                downcharging = False
-                bbias_hyd_arr[i] = 56.0
-                bbias_total_arr[i] = 56.0
-                rear_regen_nm_arr[i] = 0.0
-
-            else:
-                if pt.is_straight or (speed_kmh > 180.0 and pt.radius_m > 300.0):
-                    aero_mode = AeroMode.X_MODE
-                else:
-                    aero_mode = AeroMode.Z_MODE
-
-                derate = config.derating_factor
-                if speed_kmh > config.high_speed_clip_kmh:
-                    derate = 0.0
-
-                accel_ms2, pu_state, aero, f_grade = self.vehicle.calculate_acceleration(
-                    speed_ms=current_v,
-                    throttle=1.0,
-                    aero_mode=aero_mode,
-                    slope_angle_rad=slope,
-                    manual_override=config.manual_override,
-                    derating_factor=derate,
-                    enable_downcharging=config.enable_downcharging,
-                )
-
-                next_v = math.sqrt(max(1.0, current_v * current_v + 2.0 * accel_ms2 * ds))
-                next_v = min(next_v, v_brake_next)
-                dt = (2.0 * ds) / max(1.0, current_v + next_v)
-
-                b_telemetry = self.vehicle.battery.step(pu_state.electrical_draw_kw, dt)
-
-                pu_ice_kw = pu_state.ice_power_kw
-                pu_mguk_kw = pu_state.mguk_power_kw
-                pu_total_kw = pu_state.total_propulsive_power_kw
-                elec_draw_kw = pu_state.electrical_draw_kw
-                accel_g = accel_ms2 / GRAVITY_ACCEL
-                starved = pu_state.starvation_active
-                tapered = pu_state.taper_active
-                downcharging = pu_state.downcharging_active
-                bbias_hyd_arr[i] = 56.0
-                bbias_total_arr[i] = 56.0
-                rear_regen_nm_arr[i] = 0.0
-
-            # Telemetry points
-            time_arr[i] = current_time
-            dist_arr[i] = pt.distance_m
-            speed_ms_arr[i] = current_v
-            speed_kmh_arr[i] = current_v * 3.6
-            accel_g_arr[i] = accel_g
-            ice_kw_arr[i] = pu_ice_kw
-            mguk_kw_arr[i] = pu_mguk_kw
-            total_pwr_kw_arr[i] = pu_total_kw
-            elec_draw_kw_arr[i] = elec_draw_kw
-            battery_mj_arr[i] = b_telemetry.usable_energy_mj
-            soc_pct_arr[i] = b_telemetry.soc_pct
-            c_rate_arr[i] = b_telemetry.c_rate
-            r_int_arr[i] = b_telemetry.r_int_ohms
-            joule_heat_kw_arr[i] = b_telemetry.joule_heat_loss_kw
-            temp_core_arr[i] = b_telemetry.temp_core_c
-            temp_surface_arr[i] = b_telemetry.temp_surface_c
-            temp_coolant_in_arr[i] = b_telemetry.temp_coolant_in_c
-            temp_coolant_out_arr[i] = b_telemetry.temp_coolant_out_c
-            gradient_arr[i] = b_telemetry.thermal_gradient_c
-            voltage_v_arr[i] = b_telemetry.voltage_v
-            voltage_sag_v_arr[i] = b_telemetry.voltage_sag_v
-            current_a_arr[i] = b_telemetry.current_a
-            inverter_loss_kw_arr[i] = b_telemetry.inverter_loss_kw
-            inv_eff_arr[i] = b_telemetry.inverter_efficiency
-            plating_overpotential_mv_arr[i] = b_telemetry.plating_overpotential_mv
-            is_plating_risk_arr[i] = b_telemetry.is_plating_risk
-            grade_force_arr[i] = f_grade
-            aero_mode_arr.append(aero_mode.value)
-            is_starved_arr[i] = starved
-            is_taper_arr[i] = tapered
-            is_downcharging_arr[i] = downcharging
-
-            # Event check
-            class DummyPU:
-                pass
-            dpu = DummyPU()
-            dpu.mguk_power_kw = pu_mguk_kw
-            dpu.total_propulsive_power_kw = pu_total_kw
-            
-            self.detector.check_step(
-                meter=pt.distance_m,
-                time_s=current_time,
-                speed_kmh=speed_kmh,
-                power_state=dpu,
-                battery_state=b_telemetry,
-                baseline_speed_kmh=base_v_kmh,
-                segment_name=pt.segment_name,
+            self.vehicle.battery.usable_capacity_mj = battery_cap
+            self.vehicle.battery.reset(
+                initial_energy_mj=e_start_pass,
+                initial_temp_c=initial_battery_temp_c,
             )
+            self.detector.reset()
 
-            current_time += dt
-            current_v = next_v
+            for i in range(N):
+                pt = pts[i]
+                next_idx = (i + 1) % N
+                v_brake_next = v_brake[next_idx]
+                speed_kmh = current_v * 3.6
+                slope = pt.slope_angle_rad
+
+                base_v_kmh = None
+                if baseline_result is not None:
+                    base_v_kmh = baseline_result.telemetry_df["speed_kmh"].iloc[i]
+
+                is_braking = (current_v > v_brake_next + 0.05)
+                is_coasting = False
+
+                # Check active fault windows by elapsed time
+                active_fault = None
+                if fault_windows:
+                    for f_start, f_end, f_type, f_val in fault_windows:
+                        if f_start <= current_time < f_end:
+                            active_fault = (f_type, f_val)
+                            break
+
+                if not is_braking and config.lift_and_coast_distance_m > 0.0:
+                    if dist_to_braking[i] <= config.lift_and_coast_distance_m and speed_kmh > 240.0:
+                        is_coasting = True
+
+                if is_braking:
+                    aero_mode = AeroMode.Z_MODE
+                    decel_ms2, regen_elec_kw, friction_kw, aero, bbw_state = self.vehicle.calculate_braking_deceleration(
+                        current_v, aero_mode=aero_mode, slope_angle_rad=slope, curvature=pt.curvature
+                    )
+                    bbias_hyd_arr[i] = bbw_state.hydraulic_brake_bias_pct
+                    bbias_total_arr[i] = bbw_state.total_effective_brake_bias_pct
+                    rear_regen_nm_arr[i] = bbw_state.rear_regen_torque_nm
+                    
+                    next_v = max(v_brake_next, math.sqrt(max(1.0, current_v * current_v - 2.0 * decel_ms2 * ds)))
+                    dt = (2.0 * ds) / max(1.0, current_v + next_v)
+
+                    if active_fault and active_fault[0] == "regen_suppressed":
+                        regen_elec_kw = 0.0
+
+                    # Enforce FIA per-lap kinetic recovery cap (e.g. 8.5 MJ/lap)
+                    if config.enforce_battery_limit and max_harvest_per_lap_mj is not None and regen_elec_kw > 0.0:
+                        remaining_harvest_mj = max(0.0, max_harvest_per_lap_mj - self.vehicle.battery.total_energy_harvested_mj)
+                        if remaining_harvest_mj <= 1e-6:
+                            regen_elec_kw = 0.0
+                        else:
+                            max_kw_cap = (remaining_harvest_mj * 1000.0) / max(1e-6, dt)
+                            regen_elec_kw = min(regen_elec_kw, max_kw_cap)
+                    
+                    b_telemetry = self.vehicle.battery.step(-regen_elec_kw, dt)
+                    
+                    pu_ice_kw = 0.0
+                    pu_mguk_kw = -regen_elec_kw
+                    pu_total_kw = 0.0
+                    elec_draw_kw = -regen_elec_kw
+                    accel_g = -decel_ms2 / GRAVITY_ACCEL
+                    f_grade = self.vehicle.mass_kg * GRAVITY_ACCEL * math.sin(slope)
+                    starved = False
+                    tapered = False
+                    downcharging = False
+
+                elif is_coasting:
+                    aero_mode = AeroMode.X_MODE if pt.is_straight else AeroMode.Z_MODE
+                    aero = self.vehicle.aero.calculate_forces(current_v, aero_mode)
+                    f_normal = self.vehicle.mass_kg * GRAVITY_ACCEL * math.cos(slope) + aero.downforce_n
+                    f_drag = aero.drag_n
+                    f_rr = self.vehicle.calculate_rolling_resistance(current_v, f_normal)
+                    f_grade = self.vehicle.mass_kg * GRAVITY_ACCEL * math.sin(slope)
+                    f_net = -f_drag - f_rr - f_grade
+                    accel_ms2 = f_net / self.vehicle.mass_kg
+                    
+                    next_v = min(v_brake_next, math.sqrt(max(1.0, current_v * current_v + 2.0 * accel_ms2 * ds)))
+                    dt = (2.0 * ds) / max(1.0, current_v + next_v)
+
+                    if active_fault and active_fault[0] == "inadvertent_deploy" and self.vehicle.battery.energy_mj > 0.005:
+                        p_inadv = min(active_fault[1], self.vehicle.battery.get_available_discharge_power_kw())
+                        b_telemetry = self.vehicle.battery.step(p_inadv, dt)
+                        pu_mguk_kw = p_inadv
+                        elec_draw_kw = p_inadv
+                    else:
+                        b_telemetry = self.vehicle.battery.step(0.0, dt)
+                        pu_mguk_kw = 0.0
+                        elec_draw_kw = 0.0
+
+                    pu_ice_kw = 0.0
+                    pu_total_kw = 0.0
+                    accel_g = accel_ms2 / GRAVITY_ACCEL
+                    starved = False
+                    tapered = False
+                    downcharging = False
+                    bbias_hyd_arr[i] = 56.0
+                    bbias_total_arr[i] = 56.0
+                    rear_regen_nm_arr[i] = 0.0
+
+                else:
+                    if pt.is_straight or (speed_kmh > 180.0 and pt.radius_m > 300.0):
+                        aero_mode = AeroMode.X_MODE
+                    else:
+                        aero_mode = AeroMode.Z_MODE
+
+                    # Do not waste MGU-K boost when steady-state clamped at corner apex speed
+                    at_corner_limit = (not pt.is_straight) and (current_v >= v_brake_next - 0.05)
+
+                    if at_corner_limit:
+                        derate = 0.0
+                    elif mguk_power_schedule_kw is not None:
+                        max_allowed_kw, _ = self.vehicle.powertrain.get_max_allowed_mguk_boost_kw(
+                            speed_kmh, manual_override=config.manual_override
+                        )
+                        sched_kw = max(0.0, float(mguk_power_schedule_kw[i]))
+                        derate = min(1.0, sched_kw / max(1.0, max_allowed_kw)) if max_allowed_kw > 0.0 else 0.0
+                    else:
+                        derate = config.derating_factor
+                        if speed_kmh > config.high_speed_clip_kmh:
+                            derate = 0.0
+
+                    accel_ms2, pu_state, aero, f_grade = self.vehicle.calculate_acceleration(
+                        speed_ms=current_v,
+                        throttle=1.0,
+                        aero_mode=aero_mode,
+                        slope_angle_rad=slope,
+                        manual_override=config.manual_override,
+                        derating_factor=derate,
+                        enable_downcharging=config.enable_downcharging,
+                        curvature=pt.curvature,
+                    )
+
+                    next_v = math.sqrt(max(1.0, current_v * current_v + 2.0 * accel_ms2 * ds))
+                    next_v = min(next_v, v_brake_next)
+                    dt = (2.0 * ds) / max(1.0, current_v + next_v)
+
+                    b_telemetry = self.vehicle.battery.step(pu_state.electrical_draw_kw, dt)
+
+                    pu_ice_kw = pu_state.ice_power_kw
+                    pu_mguk_kw = pu_state.mguk_power_kw
+                    pu_total_kw = pu_state.total_propulsive_power_kw
+                    elec_draw_kw = pu_state.electrical_draw_kw
+                    accel_g = accel_ms2 / GRAVITY_ACCEL
+                    starved = pu_state.starvation_active
+                    tapered = pu_state.taper_active
+                    downcharging = pu_state.downcharging_active
+                    bbias_hyd_arr[i] = 56.0
+                    bbias_total_arr[i] = 56.0
+                    rear_regen_nm_arr[i] = 0.0
+
+                # Telemetry points
+                time_arr[i] = current_time
+                dist_arr[i] = pt.distance_m
+                speed_ms_arr[i] = current_v
+                speed_kmh_arr[i] = current_v * 3.6
+                accel_g_arr[i] = accel_g
+                ice_kw_arr[i] = pu_ice_kw
+                mguk_kw_arr[i] = pu_mguk_kw
+                total_pwr_kw_arr[i] = pu_total_kw
+                elec_draw_kw_arr[i] = elec_draw_kw
+                battery_mj_arr[i] = b_telemetry.usable_energy_mj
+                soc_pct_arr[i] = b_telemetry.soc_pct
+                c_rate_arr[i] = b_telemetry.c_rate
+                r_int_arr[i] = b_telemetry.r_int_ohms
+                joule_heat_kw_arr[i] = b_telemetry.joule_heat_loss_kw
+                temp_core_arr[i] = b_telemetry.temp_core_c
+                temp_surface_arr[i] = b_telemetry.temp_surface_c
+                temp_coolant_in_arr[i] = b_telemetry.temp_coolant_in_c
+                temp_coolant_out_arr[i] = b_telemetry.temp_coolant_out_c
+                gradient_arr[i] = b_telemetry.thermal_gradient_c
+                voltage_v_arr[i] = b_telemetry.voltage_v
+                voltage_sag_v_arr[i] = b_telemetry.voltage_sag_v
+                current_a_arr[i] = b_telemetry.current_a
+                inverter_loss_kw_arr[i] = b_telemetry.inverter_loss_kw
+                inv_eff_arr[i] = b_telemetry.inverter_efficiency
+                plating_overpotential_mv_arr[i] = b_telemetry.plating_overpotential_mv
+                is_plating_risk_arr[i] = b_telemetry.is_plating_risk
+                grade_force_arr[i] = f_grade
+                aero_mode_arr.append(aero_mode.value)
+                is_starved_arr[i] = starved
+                is_taper_arr[i] = tapered
+                is_downcharging_arr[i] = downcharging
+
+                # Event check
+                class DummyPU:
+                    pass
+                dpu = DummyPU()
+                dpu.mguk_power_kw = pu_mguk_kw
+                dpu.total_propulsive_power_kw = pu_total_kw
+                
+                self.detector.check_step(
+                    meter=pt.distance_m,
+                    time_s=current_time,
+                    speed_kmh=speed_kmh,
+                    power_state=dpu,
+                    battery_state=b_telemetry,
+                    baseline_speed_kmh=base_v_kmh,
+                    segment_name=pt.segment_name,
+                )
+
+                current_time += dt
+                current_v = next_v
+
+            speed_converged = (not periodic_speed) or (abs(current_v - v_start_pass) < 0.05)
+            energy_converged = (not charge_sustaining) or (not config.enforce_battery_limit) or (abs(self.vehicle.battery.energy_mj - e_start_pass) < 0.02)
+            if speed_converged and energy_converged:
+                break
+            if periodic_speed:
+                v_initial_seed = min(v_corner_limit[-1], v_brake[0], current_v)
+            if charge_sustaining and config.enforce_battery_limit:
+                e_initial_seed = max(0.0, min(battery_cap, self.vehicle.battery.energy_mj))
 
         df = pd.DataFrame({
             "time_s": time_arr,
@@ -396,13 +464,15 @@ class LapSimulator:
             "segment_name": [p.segment_name for p in pts],
         })
 
+        final_e = float(self.vehicle.battery.energy_mj)
+        net_delta = final_e - e_start_pass
         return SimulationResult(
             circuit_name=circuit.name,
             strategy_mode=strategy_mode,
             lap_time_s=current_time,
             top_speed_kmh=float(np.max(speed_kmh_arr)),
             avg_speed_kmh=float(np.mean(speed_kmh_arr)),
-            final_battery_energy_mj=float(self.vehicle.battery.energy_mj),
+            final_battery_energy_mj=final_e,
             total_energy_deployed_mj=float(self.vehicle.battery.total_energy_deployed_mj),
             total_energy_harvested_mj=float(self.vehicle.battery.total_energy_harvested_mj),
             peak_c_rate=float(np.max(c_rate_arr)),
@@ -413,6 +483,9 @@ class LapSimulator:
             telemetry_df=df,
             events=self.detector.events,
             session_context=session_context,
+            initial_battery_energy_mj=float(e_start_pass),
+            net_battery_delta_mj=net_delta,
+            is_charge_sustaining=(abs(net_delta) <= 0.05) if config.enforce_battery_limit else False,
         )
 
     def simulate_2024_benchmark(self, circuit: Circuit) -> SimulationResult:

@@ -5,7 +5,7 @@ Features:
 - 3D Track Elevation & Gravitational Grade Modeling
 - Dual-Node Battery Thermal State (Core vs Surface gradient)
 - 2026 Straightaway Downcharging (ICE charging MGU-K on straights)
-- Optimal Control / SQP Mathematical Energy Allocation
+- Calibrated Clip & Derate Energy Allocation
 - Multi-Lap Grand Prix Stint Simulation (Fuel Burn & Thermal Heat Soak)
 - High-impact terminal dashboard with progress bars and box-drawing aesthetics
 - Publication-grade 5-panel dark telemetry charts (PNG)
@@ -82,7 +82,7 @@ def run_single_simulation(track_key: str, args, track_info: dict):
         res_tactical = sim.run_simulation(circuit, strategy_mode=selected_strategy, baseline_result=res_base, session_context=session_ctx)
     elif args.optimize:
         selected_strategy = StrategyMode.OPTIMAL_CONTROL
-        strat_label = "2026 Optimal Control (Pontryagin PMP)"
+        strat_label = "2026 Calibrated Clip Strategy"
         optimizer = EnergyOptimizer(sim)
         res_tactical = optimizer.optimize_lap(circuit)
     else:
@@ -181,8 +181,8 @@ def main():
     parser = argparse.ArgumentParser(description="F1 2026 Battery & Energy Dynamics Simulation Engine")
     parser.add_argument("--track", default="monza", help="Circuit key (e.g. monza, lasvegas, baku, spa, monaco, or 'all')")
     parser.add_argument("--round", type=int, default=None, help="Round number (1 to 24) on the F1 calendar")
-    parser.add_argument("--session", choices=["fp1", "fp2", "fp3", "quali", "race"], default="fp1", help="Select weekend session (fp1, fp2, fp3, quali, race)")
-    parser.add_argument("--fetch-live", action=argparse.BooleanOptionalAction, default=True, help="Fetch real empirical weather & benchmarks via OpenF1 API")
+    parser.add_argument("--session", choices=["fp1", "fp2", "fp3", "sprint_quali", "sprint", "quali", "race"], default="fp1", help="Select weekend session (fp1, fp2, fp3, sprint_quali, sprint, quali, race)")
+    parser.add_argument("--fetch-live", action=argparse.BooleanOptionalAction, default=True, help="Fetch real empirical weather & benchmarks via OpenF1 / Jolpica / Open-Meteo")
     parser.add_argument("--downcharge", action="store_true", help="Enable straight-line ICE generation (downcharging)")
     parser.add_argument("--optimize", action="store_true", help="Use Pontryagin/SQP optimal energy allocation")
     parser.add_argument("--stint", type=int, default=None, help="Simulate a multi-lap race stint of N laps (e.g. --stint 15)")
@@ -209,7 +209,7 @@ def main():
     if args.web:
         import webbrowser
         hub_path = os.path.abspath(os.path.join(args.outdir, "index.html"))
-        data_path = os.path.abspath(os.path.join(args.outdir, "championship_data.js"))
+        data_path = os.path.abspath(os.path.join(args.outdir, "tracks", "manifest.js"))
         if not os.path.exists(hub_path) or not os.path.exists(data_path):
             print("\n[Initializing Web Hub] Pre-computing 24-circuit championship dataset...")
             from render.build_hub_data import build_championship_hub_data

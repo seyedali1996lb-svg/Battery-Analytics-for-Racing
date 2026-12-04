@@ -1,7 +1,6 @@
 """
 Grand Prix Multi-Lap Stint & Degradation Simulation Engine for Formula 1 2026.
-Incorporates Bayesian Quadratic Tire Degradation & Rear-Axle BBW Coupling
-(methodology based on f1-strategy-sim & tireModel by j5t3313 / @formulasteele):
+Incorporates an Empirical Quadratic Tire Wear & AR(1) Pace Model with Rear-Axle BBW Coupling:
 - Quadratic degradation: delta_T_tire = alpha + beta * lap + gamma * lap^2
 - Rear-Axle Brake-by-Wire Regen Coupling: Heavy rear MGU-K regen (-350 kW, ~3,100 Nm)
   substantially elevates rear tire surface slip heat, accelerating the thermal cliff gamma.
@@ -110,7 +109,7 @@ class StintSimulator:
     ) -> StintSimulationResult:
         """
         Simulates a continuous multi-lap Grand Prix stint with fuel burn-off,
-        Bayesian quadratic tire wear, AR(1) noise, and rear BBW regen thermal coupling.
+        empirical quadratic tire wear, AR(1) noise, and rear BBW regen thermal coupling.
         """
         rng = np.random.default_rng(random_seed)
 
@@ -137,59 +136,70 @@ class StintSimulator:
         regen_penalty = 1.0 + 0.42 * (mean_rear_regen_nm / 1000.0)
         effective_gamma = compound.gamma_base * regen_penalty
 
+        orig_mass = self.lap_sim.vehicle.mass_kg
         summaries: List[StintLapSummary] = []
         total_time = 0.0
         ar1_noise = 0.0
         cliff_observed = None
 
-        for lap in range(1, num_laps + 1):
-            current_mass = base_car_mass + current_fuel
-            
-            # 1. Fuel mass effect: +0.033s per kg of fuel onboard relative to empty qualifying car
-            fuel_delta = current_fuel * 0.033
-            
-            # 2. Bayesian Quadratic Tire Degradation:
-            # delta_T = alpha + beta * lap + gamma * lap^2
-            tire_delta = compound.alpha + compound.beta * lap + effective_gamma * (lap ** 2)
+        try:
+            for lap in range(1, num_laps + 1):
+                current_mass = base_car_mass + current_fuel
 
-            # Check if thermal degradation cliff is crossed
-            if (lap >= compound.cliff_lap or tire_delta > 1.50) and cliff_observed is None:
-                cliff_observed = lap
-
-            # 3. AR(1) Autocorrelated Noise Process
-            # epsilon_t = rho * epsilon_{t-1} + sigma * sqrt(1 - rho^2) * N(0, 1)
-            raw_innov = rng.normal(0.0, 1.0)
-            noise_sigma = compound.sigma * math.sqrt(max(0.01, 1.0 - compound.rho ** 2))
-            ar1_noise = compound.rho * ar1_noise + noise_sigma * raw_innov
-
-            # 4. Net Lap Pace & Top Speed
-            net_lap_time = base_lap_s + fuel_delta + tire_delta + ar1_noise
-            # Top speed slightly increases as car sheds fuel mass (~0.035 km/h per kg burned)
-            lap_top_speed = base_res.top_speed_kmh + (starting_fuel_kg - current_fuel) * 0.035
-
-            # 5. Thermal soak accumulation in battery core
-            current_battery_temp = min(76.5, current_battery_temp + 0.35)
-            current_fuel = max(0.0, current_fuel - fuel_burn_per_lap_kg)
-            total_time += net_lap_time
-
-            summaries.append(
-                StintLapSummary(
-                    lap_number=lap,
-                    lap_time_s=round(net_lap_time, 3),
-                    base_flying_lap_s=round(base_lap_s, 3),
-                    tire_deg_delta_s=round(tire_delta, 3),
-                    fuel_effect_delta_s=round(fuel_delta, 3),
-                    stochastic_noise_s=round(ar1_noise, 3),
-                    vehicle_mass_kg=round(current_mass, 1),
-                    fuel_remaining_kg=round(current_fuel, 1),
-                    battery_core_temp_c=round(current_battery_temp, 1),
-                    battery_surface_temp_c=round(current_battery_temp - 4.2, 1),
-                    rear_regen_torque_nm=round(mean_rear_regen_nm, 1),
-                    effective_gamma=round(effective_gamma, 6),
-                    compound=compound.name,
-                    top_speed_kmh=round(lap_top_speed, 1),
+                # Run actual physics lap simulation with current fuel mass, carried-over battery SoC & temp
+                lap_res = self.lap_sim.run_simulation(
+                    circuit,
+                    strategy_mode=strategy_mode,
+                    initial_battery_energy_mj=current_battery_energy,
+                    initial_battery_temp_c=current_battery_temp,
+                    vehicle_mass_kg=current_mass,
+                    periodic_speed=True,
                 )
-            )
+
+                # Fuel effect relative to empty-tank baseline (for telemetry breakdown)
+                fuel_delta = lap_res.lap_time_s - base_lap_s
+
+                # Empirical Quadratic Tire Degradation:
+                # delta_T = alpha + beta * lap + gamma * lap^2
+                tire_delta = compound.alpha + compound.beta * lap + effective_gamma * (lap ** 2)
+
+                if (lap >= compound.cliff_lap or tire_delta > 1.50) and cliff_observed is None:
+                    cliff_observed = lap
+
+                # AR(1) Autocorrelated Noise Process
+                raw_innov = rng.normal(0.0, 1.0)
+                noise_sigma = compound.sigma * math.sqrt(max(0.01, 1.0 - compound.rho ** 2))
+                ar1_noise = compound.rho * ar1_noise + noise_sigma * raw_innov
+
+                net_lap_time = lap_res.lap_time_s + tire_delta + ar1_noise
+                lap_top_speed = lap_res.top_speed_kmh
+
+                # Carry over battery energy and thermal state to next lap
+                current_battery_energy = max(0.0, min(4.0, lap_res.final_battery_energy_mj))
+                current_battery_temp = min(76.5, max(lap_res.final_battery_temp_c, current_battery_temp + 0.15))
+                current_fuel = max(0.0, current_fuel - fuel_burn_per_lap_kg)
+                total_time += net_lap_time
+
+                summaries.append(
+                    StintLapSummary(
+                        lap_number=lap,
+                        lap_time_s=round(net_lap_time, 3),
+                        base_flying_lap_s=round(base_lap_s, 3),
+                        tire_deg_delta_s=round(tire_delta, 3),
+                        fuel_effect_delta_s=round(fuel_delta, 3),
+                        stochastic_noise_s=round(ar1_noise, 3),
+                        vehicle_mass_kg=round(current_mass, 1),
+                        fuel_remaining_kg=round(current_fuel, 1),
+                        battery_core_temp_c=round(lap_res.peak_core_temp_c, 1),
+                        battery_surface_temp_c=round(lap_res.final_battery_temp_c, 1),
+                        rear_regen_torque_nm=round(mean_rear_regen_nm, 1),
+                        effective_gamma=round(effective_gamma, 6),
+                        compound=compound.name,
+                        top_speed_kmh=round(lap_top_speed, 1),
+                    )
+                )
+        finally:
+            self.lap_sim.vehicle.mass_kg = orig_mass
 
         df = pd.DataFrame([s.__dict__ for s in summaries])
         return StintSimulationResult(
