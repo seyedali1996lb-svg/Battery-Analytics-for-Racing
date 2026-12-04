@@ -226,6 +226,19 @@ class TestLapPhysicsInvariants(unittest.TestCase):
             self.assertGreater(ctx.air_density_kg_m3, 0.8)
             self.assertTrue(len(ctx.providers_used) >= 1)
 
+    def test_all_24_calendar_circuits_invariants(self):
+        from tracks.calendar import TRACK_REGISTRY, load_circuit
+
+        sim = LapSimulator()
+        self.assertEqual(len(TRACK_REGISTRY), 24)
+        for key in TRACK_REGISTRY:
+            circuit = load_circuit(key, step_m=10.0)
+            res = sim.run_simulation(circuit, strategy_mode=StrategyMode.TACTICAL_MANAGED, periodic_speed=True)
+            self.assertGreater(res.lap_time_s, 55.0, msg=f"{key} lap time too low")
+            self.assertGreaterEqual(float(res.telemetry_df["battery_energy_mj"].min()), 0.0, msg=f"{key} negative SoC")
+            self.assertLessEqual(float(res.telemetry_df["battery_energy_mj"].max()), ES_USABLE_CAPACITY_MJ + 1e-6, msg=f"{key} SoC > 4.0 MJ")
+            self.assertLessEqual(res.total_energy_harvested_mj, ES_MAX_HARVEST_PER_LAP_MJ + 1e-3, msg=f"{key} harvest > cap")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -8,7 +8,7 @@ printing explicit model residuals for any weekend session.
 import argparse
 from typing import Dict, Any, Optional, List
 
-from tracks.calendar import load_circuit
+from tracks.calendar import load_circuit, TRACK_REGISTRY
 from simulation.lap_sim import LapSimulator
 from simulation.energy_strategy import StrategyMode
 from simulation.session_data import get_session_context, SessionType
@@ -29,7 +29,7 @@ def run_calibration_benchmark(
     fetch_live: bool = False,
 ) -> List[Dict[str, Any]]:
     if tracks is None:
-        tracks = ["monza", "spa", "lasvegas", "bahrain"]
+        tracks = [k for k, _ in sorted(TRACK_REGISTRY.items(), key=lambda x: x[1]["round"])]
 
     sim = LapSimulator()
     rows = []
