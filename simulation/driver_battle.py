@@ -5,7 +5,7 @@ incorporating custom Power Unit efficiency, battery internal resistance,
 and driver tactical deployment styles.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
@@ -37,6 +37,75 @@ class DriverBattleResult:
     starvation_meter_a: Optional[float]
     starvation_meter_b: Optional[float]
     overtake_events: List[Dict]             # Moments where the lead changes on track
+    mini_sectors: List[Dict] = field(default_factory=list)
+
+
+def compute_mini_sector_dominance(
+    df_a: pd.DataFrame,
+    df_b: pd.DataFrame,
+    driver_a_code: str,
+    driver_b_code: str,
+    n_sectors: int = 12,
+) -> List[Dict]:
+    """
+    Divide the lap into n_sectors equal-distance mini-sectors and compute
+    time delta, mean speed delta, and MGU-K power delta for each window.
+    """
+    if df_a.empty or df_b.empty or n_sectors < 1:
+        return []
+
+    dist_a = df_a["distance_m"].to_numpy(dtype=float)
+    time_a = df_a["time_s"].to_numpy(dtype=float)
+    speed_a = df_a["speed_kmh"].to_numpy(dtype=float)
+    mguk_a = df_a["mguk_power_kw"].to_numpy(dtype=float) if "mguk_power_kw" in df_a.columns else np.zeros_like(dist_a)
+
+    dist_b = df_b["distance_m"].to_numpy(dtype=float)
+    time_b = df_b["time_s"].to_numpy(dtype=float)
+    speed_b = df_b["speed_kmh"].to_numpy(dtype=float)
+    mguk_b = df_b["mguk_power_kw"].to_numpy(dtype=float) if "mguk_power_kw" in df_b.columns else np.zeros_like(dist_b)
+
+    lap_len = float(min(dist_a[-1], dist_b[-1]))
+    edges = np.linspace(0.0, lap_len, n_sectors + 1)
+    sectors: List[Dict] = []
+
+    for idx in range(n_sectors):
+        s0, s1 = float(edges[idx]), float(edges[idx + 1])
+        dt_a = float(np.interp(s1, dist_a, time_a) - np.interp(s0, dist_a, time_a))
+        dt_b = float(np.interp(s1, dist_b, time_b) - np.interp(s0, dist_b, time_b))
+        delta_t = dt_a - dt_b
+
+        mask_a = (dist_a >= s0) & (dist_a <= s1)
+        mask_b = (dist_b >= s0) & (dist_b <= s1)
+        v_a_mean = float(np.mean(speed_a[mask_a])) if np.any(mask_a) else float(np.interp(0.5 * (s0 + s1), dist_a, speed_a))
+        v_b_mean = float(np.mean(speed_b[mask_b])) if np.any(mask_b) else float(np.interp(0.5 * (s0 + s1), dist_b, speed_b))
+        p_a_mean = float(np.mean(mguk_a[mask_a])) if np.any(mask_a) else 0.0
+        p_b_mean = float(np.mean(mguk_b[mask_b])) if np.any(mask_b) else 0.0
+
+        if abs(delta_t) < 0.001:
+            dominant = "EVEN"
+        elif delta_t < 0.0:
+            dominant = driver_a_code
+        else:
+            dominant = driver_b_code
+
+        seg_name = ""
+        if "segment_name" in df_a.columns and np.any(mask_a):
+            seg_series = df_a.loc[mask_a, "segment_name"]
+            if not seg_series.empty:
+                seg_name = str(seg_series.mode().iloc[0])
+
+        sectors.append({
+            "sector": idx + 1,
+            "start_m": round(s0, 1),
+            "end_m": round(s1, 1),
+            "dominant_driver": dominant,
+            "time_delta_s": round(delta_t, 4),
+            "mean_speed_delta_kmh": round(v_a_mean - v_b_mean, 2),
+            "mguk_power_delta_kw": round(p_a_mean - p_b_mean, 1),
+            "primary_segment": seg_name,
+        })
+
+    return sectors
 
 
 def create_vehicle_for_driver(driver: DriverProfile, team: TeamProfile) -> F12026Vehicle:
@@ -178,6 +247,10 @@ def simulate_driver_battle(circuit: Circuit, driver_a_id: str, driver_b_id: str)
             })
             lead_a = curr_lead_a
 
+    mini_sectors = compute_mini_sector_dominance(
+        df_a, df_b, da.short_code, db.short_code, n_sectors=12
+    )
+
     return DriverBattleResult(
         circuit=circuit,
         driver_a=da,
@@ -193,11 +266,12 @@ def simulate_driver_battle(circuit: Circuit, driver_a_id: str, driver_b_id: str)
         starvation_meter_a=starve_a,
         starvation_meter_b=starve_b,
         overtake_events=overtake_events,
+        mini_sectors=mini_sectors,
     )
 
 
 def simulate_full_grid_shootout(circuit: Circuit) -> List[Dict]:
-    """Simulates all 20 drivers on the 2026 grid and returns the complete qualifying & pace order."""
+    """Simulates all 22 drivers on the 2026 grid and returns the complete qualifying & pace order."""
     from physics.teams import get_all_drivers
 
     all_drivers = get_all_drivers()

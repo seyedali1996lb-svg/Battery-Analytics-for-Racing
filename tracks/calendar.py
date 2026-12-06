@@ -803,3 +803,39 @@ def load_circuit(track_key: str, step_m: float = 2.0) -> Circuit:
         avail = ", ".join([f"R{v['round']}:{k}" for k, v in TRACK_REGISTRY.items()])
         raise ValueError(f"Unknown track '{track_key}'.\nAvailable 24 calendar tracks: {avail}")
     return TRACK_REGISTRY[resolved]["builder"](step_m=step_m)
+
+
+def validate_calendar_registry(step_m: float = 10.0) -> Dict:
+    """
+    Cross-check the 24-round TRACK_REGISTRY for contiguous round numbering (1..24),
+    matching CIRCUIT_RACE_PRIORS entries, and discretized length accuracy (<1%).
+    """
+    from simulation.race_priors import CIRCUIT_RACE_PRIORS
+
+    rounds = sorted(int(v["round"]) for v in TRACK_REGISTRY.values())
+    missing_priors = [k for k in TRACK_REGISTRY if k not in CIRCUIT_RACE_PRIORS]
+    length_mismatches = []
+
+    for key, meta in TRACK_REGISTRY.items():
+        circuit = meta["builder"](step_m=step_m)
+        official_len = float(meta["official_length_m"])
+        err_pct = abs(circuit.total_length_m - official_len) / official_len * 100.0
+        if err_pct > 1.0:
+            length_mismatches.append({
+                "circuit": key,
+                "built_m": round(circuit.total_length_m, 1),
+                "official_m": official_len,
+                "error_pct": round(err_pct, 2),
+            })
+
+    return {
+        "n_tracks": len(TRACK_REGISTRY),
+        "rounds_contiguous_1_to_24": rounds == list(range(1, 25)),
+        "missing_priors": missing_priors,
+        "length_mismatches": length_mismatches,
+        "is_valid": (
+            rounds == list(range(1, 25))
+            and len(missing_priors) == 0
+            and len(length_mismatches) == 0
+        ),
+    }

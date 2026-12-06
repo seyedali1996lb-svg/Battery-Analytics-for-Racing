@@ -13,7 +13,8 @@ Provides:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Optional
+import os
+from typing import Any, Dict, Optional
 import numpy as np
 import pandas as pd
 
@@ -219,3 +220,142 @@ def neutralisation_rates(
             })
 
     return pd.DataFrame(rows)
+
+
+def extract_stints_from_laps(laps: pd.DataFrame) -> pd.DataFrame:
+    """
+    Extract per-driver stint lengths, compounds, and median clean lap times
+    from an audited or FastF1-normalized lap DataFrame.
+    """
+    if laps.empty:
+        return pd.DataFrame(
+            columns=["Driver", "Stint", "Compound", "start_lap", "end_lap", "stint_laps", "median_clean_lap_s"]
+        )
+
+    df = laps.copy()
+    if "LapTimeS" not in df.columns and "LapTime" in df.columns:
+        df["LapTimeS"] = pd.to_timedelta(df["LapTime"]).dt.total_seconds()
+    if "Stint" not in df.columns:
+        df["Stint"] = 1
+    if "Compound" not in df.columns:
+        df["Compound"] = "UNKNOWN"
+    if "is_clean" not in df.columns:
+        df["is_clean"] = df["LapTimeS"].notna()
+
+    rows = []
+    for (driver, stint), g in df.groupby(["Driver", "Stint"], dropna=True):
+        g_sorted = g.sort_values("LapNumber")
+        clean_times = g_sorted.loc[g_sorted["is_clean"].astype(bool), "LapTimeS"].dropna()
+        med_clean = float(clean_times.median()) if not clean_times.empty else float("nan")
+        comp_series = g_sorted["Compound"].dropna()
+        compound = str(comp_series.iloc[0]) if not comp_series.empty else "UNKNOWN"
+        rows.append({
+            "Driver": str(driver),
+            "Stint": int(stint),
+            "Compound": compound.upper(),
+            "start_lap": int(g_sorted["LapNumber"].min()),
+            "end_lap": int(g_sorted["LapNumber"].max()),
+            "stint_laps": int(len(g_sorted)),
+            "median_clean_lap_s": round(med_clean, 3) if np.isfinite(med_clean) else float("nan"),
+        })
+
+    return pd.DataFrame(rows)
+
+
+def audit_circuit_priors_against_laps(
+    circuit_key: str,
+    laps: pd.DataFrame,
+) -> Dict[str, Any]:
+    """
+    Cross-check calibrated CIRCUIT_RACE_PRIORS against measured pit-stop losses
+    and stint lengths from a race lap table.
+    """
+    priors = get_circuit_priors(circuit_key)
+    stops = pit_stop_losses(laps)
+    by_circuit = pit_loss_by_circuit(stops)
+    stints = extract_stints_from_laps(laps)
+
+    measured_pit_loss_s: Optional[float] = None
+    measured_pit_sd_s: Optional[float] = None
+    n_stops = 0
+    if not by_circuit.empty:
+        measured_pit_loss_s = round(float(by_circuit["median_loss"].iloc[0]), 3)
+        measured_pit_sd_s = round(float(by_circuit["sd"].iloc[0]), 3)
+        n_stops = int(by_circuit["n_stops"].iloc[0])
+
+    pit_loss_delta_s = (
+        round(measured_pit_loss_s - priors.pit_loss_median_s, 3)
+        if measured_pit_loss_s is not None
+        else None
+    )
+
+    stint_summary: Dict[str, Dict[str, Any]] = {}
+    if not stints.empty:
+        for comp, cg in stints.groupby("Compound"):
+            stint_summary[str(comp)] = {
+                "n_stints": int(len(cg)),
+                "median_laps": round(float(cg["stint_laps"].median()), 1),
+                "max_laps": int(cg["stint_laps"].max()),
+            }
+
+    return {
+        "circuit_key": circuit_key,
+        "prior_pit_loss_s": priors.pit_loss_median_s,
+        "measured_pit_loss_s": measured_pit_loss_s,
+        "measured_pit_sd_s": measured_pit_sd_s,
+        "pit_loss_delta_s": pit_loss_delta_s,
+        "n_stops": n_stops,
+        "stint_summary": stint_summary,
+    }
+
+
+def load_fastf1_race_laps(
+    gp_name: str,
+    year: int = 2026,
+    cache_dir: str = ".cache/fastf1",
+) -> Optional[pd.DataFrame]:
+    """
+    Load and normalize a FastF1 race session's laps into the schema expected by
+    ``pit_stop_losses`` and ``extract_stints_from_laps``. Returns None if fastf1
+    is unavailable or the session cannot be loaded.
+    """
+    try:
+        import fastf1  # type: ignore
+    except ImportError:
+        return None
+
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        fastf1.Cache.enable_cache(cache_dir)
+        session = fastf1.get_session(year, gp_name, "R")
+        session.load(telemetry=False, laps=True, weather=False, messages=False)
+        raw = session.laps
+        if raw is None or raw.empty:
+            return None
+
+        lap_time_s = pd.to_timedelta(raw["LapTime"]).dt.total_seconds()
+        in_lap = raw["PitInTime"].notna() if "PitInTime" in raw.columns else pd.Series(False, index=raw.index)
+        out_lap = raw["PitOutTime"].notna() if "PitOutTime" in raw.columns else pd.Series(False, index=raw.index)
+        track_status = raw["TrackStatus"].astype(str) if "TrackStatus" in raw.columns else pd.Series("1", index=raw.index)
+        non_green = track_status.str.contains(r"[4567]", regex=True, na=False)
+        is_accurate = raw["IsAccurate"].fillna(True).astype(bool) if "IsAccurate" in raw.columns else pd.Series(True, index=raw.index)
+        is_clean = is_accurate & (~in_lap) & (~out_lap) & (~non_green) & lap_time_s.notna()
+
+        rnd = int(getattr(session.event, "RoundNumber", 0) or 0)
+        loc = str(getattr(session.event, "Location", gp_name) or gp_name)
+        return pd.DataFrame({
+            "Year": year,
+            "Round": rnd,
+            "Location": loc,
+            "Driver": raw["Driver"].astype(str),
+            "LapNumber": raw["LapNumber"].astype(int),
+            "Stint": raw["Stint"].fillna(1).astype(int) if "Stint" in raw.columns else 1,
+            "Compound": raw["Compound"].fillna("UNKNOWN").astype(str) if "Compound" in raw.columns else "UNKNOWN",
+            "LapTimeS": lap_time_s,
+            "InLap": in_lap.astype(bool),
+            "OutLap": out_lap.astype(bool),
+            "non_green": non_green.astype(bool),
+            "is_clean": is_clean.astype(bool),
+        })
+    except Exception:
+        return None

@@ -231,6 +231,7 @@ GRID_2026_DEFAULT_CATALOG = {
     44: "Lewis Hamilton (Ferrari)",
     55: "Carlos Sainz (Williams)",
     63: "George Russell (Mercedes)",
+    77: "Valtteri Bottas (Cadillac)",
     81: "Oscar Piastri (McLaren)",
     87: "Oliver Bearman (Haas F1 Team)",
 }

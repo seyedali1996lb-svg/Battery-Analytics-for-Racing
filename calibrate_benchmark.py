@@ -12,6 +12,10 @@ from tracks.calendar import load_circuit, TRACK_REGISTRY
 from simulation.lap_sim import LapSimulator
 from simulation.energy_strategy import StrategyMode
 from simulation.session_data import get_session_context, SessionType
+from simulation.telemetry_validator import (
+    load_fastf1_reference_trace,
+    validate_telemetry_trace,
+)
 
 
 # Reference fallback benchmarks (when offline or before a session runs)
@@ -27,6 +31,8 @@ def run_calibration_benchmark(
     tracks: Optional[List[str]] = None,
     session_type: Any = SessionType.QUALI,
     fetch_live: bool = False,
+    spatial_validate: bool = False,
+    driver_code: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     if tracks is None:
         tracks = [k for k, _ in sorted(TRACK_REGISTRY.items(), key=lambda x: x[1]["round"])]
@@ -55,7 +61,7 @@ def run_calibration_benchmark(
         v_err = res.top_speed_kmh - ref_top
         providers_str = " + ".join(ctx.providers_used) if ctx.providers_used else "Empirical-Baseline"
 
-        rows.append({
+        row = {
             "circuit": key,
             "session": ctx.session_type.value,
             "sim_lap_s": round(res.lap_time_s, 3),
@@ -65,7 +71,31 @@ def run_calibration_benchmark(
             "ref_top_kmh": round(ref_top, 1),
             "speed_error_kmh": round(v_err, 1),
             "providers": providers_str,
-        })
+        }
+
+        if spatial_validate:
+            gp_name = TRACK_REGISTRY.get(key, {}).get("name", key)
+            ref_trace = load_fastf1_reference_trace(
+                circuit_key=key,
+                gp_name=gp_name,
+                session_type=ctx.session_type.value,
+                driver_code=driver_code,
+            )
+            if ref_trace is not None:
+                report = validate_telemetry_trace(res.telemetry_df, ref_trace)
+                row["spatial_report"] = report.to_dict()
+                print(
+                    f"  -> Spatial ({report.driver}, {report.source}): "
+                    f"v(s) MAE={report.speed_mae_kmh:.1f} km/h, RMSE={report.speed_rmse_kmh:.1f} km/h, "
+                    f"Vmin err={report.vmin_err_kmh:+.1f} km/h, S1/S2/S3 MAE="
+                    f"{report.sector_speed_mae_kmh['S1']:.1f}/"
+                    f"{report.sector_speed_mae_kmh['S2']:.1f}/"
+                    f"{report.sector_speed_mae_kmh['S3']:.1f} km/h"
+                )
+            else:
+                row["spatial_report"] = None
+
+        rows.append(row)
 
         print(
             f"{key:<12} {res.lap_time_s:>10.3f} {ref_lap:>10.3f} {lap_err:>+11.3f} "
@@ -115,5 +145,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Calibrate 2026 F1 Simulator against multi-provider session data")
     parser.add_argument("--session", default="quali", choices=["fp1", "fp2", "fp3", "sprint_quali", "sprint", "quali", "race"])
     parser.add_argument("--live", action="store_true", help="Query live OpenF1, Jolpica-Ergast, and Open-Meteo APIs")
+    parser.add_argument("--spatial", action="store_true", help="Run FastF1 distance-aligned spatial trace validation")
+    parser.add_argument("--driver", default=None, help="Optional 3-letter driver code for FastF1 spatial validation")
     args = parser.parse_args()
-    run_calibration_benchmark(session_type=args.session, fetch_live=args.live)
+    run_calibration_benchmark(
+        session_type=args.session,
+        fetch_live=args.live,
+        spatial_validate=args.spatial,
+        driver_code=args.driver,
+    )

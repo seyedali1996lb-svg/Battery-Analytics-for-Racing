@@ -23,7 +23,7 @@ An independent motorsport engineering analytics, optimal control, and telemetry 
 
 3. **High-Performance Unified Web Hub & Battle Studio (`/render`)**
    - **Unified 24-Circuit Web Hub (`output/index.html`)**: Complete interactive simulation dashboard with dark/light mode, 60–144 FPS offscreen-cached rendering, 3D elevation ribbon visualization, and live ECU tuning.
-   - **Driver Battle Studio**: Head-to-head tactical comparison between all 20 drivers and 10 constructors on the 2026 grid.
+   - **Driver Battle Studio**: Head-to-head tactical comparison between all 22 drivers and 11 constructors on the 2026 grid (including Cadillac), with 12-mini-sector dominance fingerprints.
    - **Publication & Content Engine**: 6-slide $1080 \times 1080$ carousel generation and automated technical storytelling briefs.
    - **Synthetic Telemetry Exporter**: Synchronized 17-channel CSV telemetry export (`EXPORT SYNTHETIC TELEMETRY CSV`).
    - **Multi-Provider Weekend Session Ingestion (`simulation/session_data.py`)**: Pulls live weather, lap times, speed traps, and tire compounds from **OpenF1**, **Jolpica-Ergast**, and **Open-Meteo** across all 7 weekend sessions (`fp1`, `fp2`, `fp3`, `sprint_quali`, `sprint`, `quali`, `race`), with calibrated offline fallbacks.
@@ -96,20 +96,21 @@ Battery Racing/
 │   ├── constants.py              # FIA 2026 technical constants (400kW ICE, 350kW MGU-K)
 │   ├── engine.py                 # Combustion thermal efficiency & BSFC fuel flow
 │   ├── powertrain.py             # SiC inverter efficiency, torque blending, BBW regen
-│   ├── teams.py                  # 2026 constructors & drivers database
+│   ├── teams.py                  # 2026 constructors (11) & drivers (22) database
 │   └── vehicle.py                # Vehicle mass, weight transfer, and geometry
 ├── simulation/                   # Numerical simulation & optimal control engines
-│   ├── driver_battle.py          # Sector-by-sector head-to-head tactical evaluator
+│   ├── driver_battle.py          # Sector/mini-sector head-to-head tactical evaluator
 │   ├── energy_strategy.py        # Tactical styles (smart clipping, downcharging, MOM)
 │   ├── events.py                 # Telemetry event detector (cliffs, plating, tapers)
 │   ├── lap_audit.py              # Auditable OpenF1 lap-quality flagging (exclude_reason)
 │   ├── lap_sim.py                # Forward Euler numerical lap time & energy integrator
 │   ├── optimizer.py              # Pontryagin's Minimum Principle (PMP) optimal solver
-│   ├── race_priors.py            # Measured pit-loss & Poisson-gamma shrunk SC/VSC priors
+│   ├── race_priors.py            # Measured pit-loss, stint audit & Poisson-gamma SC/VSC priors
 │   ├── race_strategy.py          # CRN Monte Carlo multi-stint strategy & sensitivity sweeps
-│   └── stint_sim.py              # Empirical quadratic tire wear & multi-lap stint engine
+│   ├── stint_sim.py              # Empirical quadratic tire wear & multi-lap stint engine
+│   └── telemetry_validator.py    # FastF1 spatial kinematic trace validator (v(s), Vmin, braking)
 ├── tracks/                       # 24 Grand Prix Circuit Registry
-│   ├── calendar.py               # Complete 2026 FIA World Championship calendar
+│   ├── calendar.py               # Complete 24-round 2026 calendar & registry validator
 │   ├── circuits.py               # Closed 3D geometries, corner apexes, elevation profiles
 │   ├── monza.py                  # Autodromo Nazionale Monza template
 │   ├── spa.py                    # Circuit de Spa-Francorchamps template
@@ -141,7 +142,9 @@ Battery Racing/
 ├── calibrate_benchmark.py        # Multi-provider residual calibration & audit benchmark
 ├── run_engine.py                 # Unified CLI entrypoint
 ├── test_sim.py                   # Automated physics-invariant verification suite
-└── test_strategy_suite.py        # Unit tests for lap audit, priors & CRN strategy sim
+├── test_strategy_suite.py        # Unit tests for lap audit, priors & CRN strategy sim
+├── test_tier1_upgrades.py        # Unit tests for 22-driver 2026 grid & spatial validator
+└── test_tier2_upgrades.py        # Unit tests for mini-sectors, stint audit & calendar check
 ```
 
 ---
@@ -221,7 +224,14 @@ To run the verification test suites:
 ```bash
 python test_sim.py
 python test_strategy_suite.py
+python test_tier1_upgrades.py
+python test_tier2_upgrades.py
 python briefings/test_briefings_tools.py
+```
+To run scalar and spatial calibration benchmarks:
+```bash
+python calibrate_benchmark.py --session quali
+python calibrate_benchmark.py --session quali --spatial --driver VER
 ```
 To lint briefings against `AGENTS.md` and update the local SQLite tracker:
 ```bash

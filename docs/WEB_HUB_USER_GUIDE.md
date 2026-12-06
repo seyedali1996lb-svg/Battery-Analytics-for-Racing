@@ -14,7 +14,7 @@ The **Unified 24-Circuit Web Hub (`output/index.html`)** is a zero-dependency, s
 
 ### 2.1 Header & Track Navigation
 - **Grand Prix Selector (`#track-select`):** Quickly switch between all 24 championship rounds (R01 Bahrain to R24 Abu Dhabi). Press `<` and `>` arrow buttons to step through the calendar.
-- **Driver Matchup Selector:** Choose Driver A (main car, bold team color) and Driver B (tactical ghost competitor) from all 20 drivers on the 2026 grid.
+- **Driver Matchup Selector:** Choose Driver A (main car, bold team color) and Driver B (tactical ghost competitor) from all 22 drivers across 11 constructors on the 2026 grid (including Cadillac).
 - **Race Comparison Modes:**
   - `SOLO`: Driver A running against the unconstrained baseline.
   - `TACTICAL`: Compares aggressive full boost vs. optimal lift & coast.

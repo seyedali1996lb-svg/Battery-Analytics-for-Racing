@@ -2,7 +2,7 @@
 F1 2026 Team & Driver Specifications Engine.
 Defines official technical attributes, power unit manufacturer partnerships,
 aerodynamic package efficiencies, and driver tactical energy deployment styles
-for all 10 Formula 1 constructors and 20 drivers competing in 2026.
+for all 11 Formula 1 constructors and 22 drivers competing in 2026.
 """
 
 from dataclasses import dataclass
@@ -220,11 +220,28 @@ GRID_2026: Dict[str, TeamProfile] = {
             DriverProfile("bearman", "Oliver Bearman", "BEA", 87, "haas", TacticalStyle.AGGRESSIVE_BURST, regen_efficiency_bonus=0.01),
         ]
     ),
+    "cadillac": TeamProfile(
+        id="cadillac",
+        name="Cadillac",
+        full_name="Cadillac Formula 1 Team",
+        pu_supplier="Ferrari 067/12 (Customer)",
+        primary_color="#C8102E",
+        secondary_color="#1D1D1B",
+        ice_power_kw=401.0,
+        ice_thermal_efficiency=0.521,
+        battery_internal_resistance_mohm=3.3,
+        x_mode_drag_reduction_pct=54.0,
+        cornering_downforce_cl=3.12,
+        drivers=[
+            DriverProfile("perez", "Sergio Perez", "PER", 11, "cadillac", TacticalStyle.SMART_CLIP, regen_efficiency_bonus=0.015),
+            DriverProfile("bottas", "Valtteri Bottas", "BOT", 77, "cadillac", TacticalStyle.BALANCED, regen_efficiency_bonus=0.015),
+        ]
+    ),
 }
 
 
 def get_all_drivers() -> List[DriverProfile]:
-    """Returns a flat list of all 20 drivers on the 2026 grid."""
+    """Returns a flat list of all 22 drivers on the 2026 grid."""
     drivers = []
     for team in GRID_2026.values():
         drivers.extend(team.drivers)

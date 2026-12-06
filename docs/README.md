@@ -22,19 +22,20 @@ Mathematical derivations, constitutive equations, and numerical solvers:
 - **Inverter Silicon Carbide (SiC) Model:** Dynamic conduction and switching loss maps.
 - **Pontryagin's Minimum Principle (PMP):** Continuous Hamiltonian formulation for optimal energy allocation $P^*(s)$.
 - **Bayesian Quadratic Tire Degradation:** Multi-compound (Soft, Medium, Hard) thermal degradation, cliff models, and circuit wear priors.
-- **CRN Probabilistic Pit-Strategy & OpenF1 Auditing:** Lap-quality flagging (`lap_audit.py`), measured pit-loss and Poisson-gamma shrunk SC/VSC priors (`race_priors.py`), and Common-Random-Numbers (CRN) expected-regret strategy ranking (`race_strategy.py`).
+- **CRN Probabilistic Pit-Strategy, Spatial Validation & OpenF1 Auditing:** Lap-quality flagging (`lap_audit.py`), measured pit-loss, stint extraction/auditing, and Poisson-gamma shrunk SC/VSC priors (`race_priors.py`), FastF1 distance-aligned kinematic trace validation (`telemetry_validator.py`), and Common-Random-Numbers (CRN) expected-regret strategy ranking (`race_strategy.py`).
 
 ### 3. [24-Circuit Championship Calendar & Energy Profiles](file:///d:/Work/Ideas/Battery%20Racing/docs/CIRCUIT_REGISTRY.md)
 Comprehensive technical guide to all 24 Grand Prix tracks on the 2026 FIA World Championship calendar:
 - Master specification table with calibrated lengths, full throttle %, altitude, air density, and energy severity classes.
 - Archetypal case studies: Monza starvation cliff, Spa Raidillon gravitational penalty, Mexico City thin air aerodynamics, and Zandvoort banked corner equilibrium.
+- Automated 24-round registry & prior integrity validation via `validate_calendar_registry()` in `tracks/calendar.py`.
 
 ### 4. [Unified Web Hub & Battle Studio Operator Guide](file:///d:/Work/Ideas/Battery%20Racing/docs/WEB_HUB_USER_GUIDE.md)
 Operator and user manual for the interactive HTML5/Canvas visualization suite:
 - Offscreen canvas caching architecture for silky-smooth 60–144 FPS playback.
 - Synchronized dual-axis telemetry strips and hover inspection crosshairs.
 - 4-State energy classification, starvation heatmaps, and isometric 3D elevation terrain ribbons.
-- Driver Battle Studio, programmatic LinkedIn story exporter, and high-definition 6-slide carousel generator.
+- Driver Battle Studio (22 drivers across 11 constructors including Cadillac, with 12-mini-sector dominance fingerprints), programmatic LinkedIn story exporter, and high-definition 6-slide carousel generator.
 - Live ECU tuning, What-If regulatory sandbox, and Hardware-in-the-Loop (HIL) Dyno 17-channel CSV exporter.
 
 ### 5. [Technical Whitepaper: The 11.4-Second Paradox](file:///d:/Work/Ideas/Battery%20Racing/briefings/technical_analysis.md)
