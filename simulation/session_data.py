@@ -375,6 +375,53 @@ def fetch_openf1_session_weather(meeting_key: int, session_type: SessionType) ->
         return None
 
 
+def fetch_openf1_audited_laps(
+    session_key: int,
+    year: int = 2026,
+    round_num: int = 1,
+    location: str = "",
+    timeout_s: float = 8.0,
+):
+    """
+    Fetch OpenF1 laps, stints, and race-control messages for ``session_key`` and
+    return an audited DataFrame with explicit ``exclude_reason`` flags.
+    Returns ``None`` if the request fails.
+    """
+    from simulation.lap_audit import build_openf1_lap_table, flag_laps
+
+    headers = {"User-Agent": "BatteryRacing-F1Engine/2026"}
+
+    def _get_json(url: str):
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        laps_json = _get_json(f"https://api.openf1.org/v1/laps?session_key={session_key}")
+        if not laps_json:
+            return None
+        try:
+            stints_json = _get_json(f"https://api.openf1.org/v1/stints?session_key={session_key}")
+        except Exception:
+            stints_json = None
+        try:
+            rc_json = _get_json(f"https://api.openf1.org/v1/race_control?session_key={session_key}")
+        except Exception:
+            rc_json = None
+
+        raw_df = build_openf1_lap_table(
+            laps_json,
+            stints_json=stints_json,
+            race_control_json=rc_json,
+            year=year,
+            round_num=round_num,
+            location=location,
+        )
+        return flag_laps(raw_df)
+    except Exception:
+        return None
+
+
 def _parse_lap_time_str(val: Optional[str]) -> Optional[float]:
     if not val:
         return None

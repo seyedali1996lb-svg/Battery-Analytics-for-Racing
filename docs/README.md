@@ -21,7 +21,8 @@ Mathematical derivations, constitutive equations, and numerical solvers:
 - **Butler-Volmer Kinetic Plating Limits:** Graphite anode overpotential boundaries ($\eta_{\text{plating}} < 0\text{ mV}$) on 350 kW braking regen.
 - **Inverter Silicon Carbide (SiC) Model:** Dynamic conduction and switching loss maps.
 - **Pontryagin's Minimum Principle (PMP):** Continuous Hamiltonian formulation for optimal energy allocation $P^*(s)$.
-- **Bayesian Quadratic Tire Degradation:** Multi-compound (Soft, Medium, Hard) thermal degradation and cliff models.
+- **Bayesian Quadratic Tire Degradation:** Multi-compound (Soft, Medium, Hard) thermal degradation, cliff models, and circuit wear priors.
+- **CRN Probabilistic Pit-Strategy & OpenF1 Auditing:** Lap-quality flagging (`lap_audit.py`), measured pit-loss and Poisson-gamma shrunk SC/VSC priors (`race_priors.py`), and Common-Random-Numbers (CRN) expected-regret strategy ranking (`race_strategy.py`).
 
 ### 3. [24-Circuit Championship Calendar & Energy Profiles](file:///d:/Work/Ideas/Battery%20Racing/docs/CIRCUIT_REGISTRY.md)
 Comprehensive technical guide to all 24 Grand Prix tracks on the 2026 FIA World Championship calendar:

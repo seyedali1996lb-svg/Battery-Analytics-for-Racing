@@ -72,7 +72,43 @@ def run_calibration_benchmark(
             f"{res.top_speed_kmh:>10.1f} {ref_top:>10.1f} {v_err:>+10.1f}  {providers_str}"
         )
 
+    metrics = compute_residual_metrics(rows)
+    if metrics["n"] > 0:
+        print("-" * 102)
+        print(
+            f"Residual Audit (n={metrics['n']}): "
+            f"Lap MAE={metrics['lap_mae_s']:.3f}s  RMSE={metrics['lap_rmse_s']:.3f}s  "
+            f"Bias={metrics['lap_bias_s']:+.3f}s  |  "
+            f"Vmax MAE={metrics['vmax_mae_kmh']:.1f}km/h  RMSE={metrics['vmax_rmse_kmh']:.1f}km/h"
+        )
+
     return rows
+
+
+def compute_residual_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Compute held-out / residual audit summary metrics across benchmarked circuits."""
+    if not rows:
+        return {
+            "n": 0,
+            "lap_mae_s": 0.0,
+            "lap_rmse_s": 0.0,
+            "lap_bias_s": 0.0,
+            "max_abs_lap_err_s": 0.0,
+            "vmax_mae_kmh": 0.0,
+            "vmax_rmse_kmh": 0.0,
+        }
+    lap_errs = [float(r["lap_error_s"]) for r in rows]
+    v_errs = [float(r["speed_error_kmh"]) for r in rows]
+    n = len(rows)
+    return {
+        "n": n,
+        "lap_mae_s": round(sum(abs(e) for e in lap_errs) / n, 3),
+        "lap_rmse_s": round((sum(e * e for e in lap_errs) / n) ** 0.5, 3),
+        "lap_bias_s": round(sum(lap_errs) / n, 3),
+        "max_abs_lap_err_s": round(max(abs(e) for e in lap_errs), 3),
+        "vmax_mae_kmh": round(sum(abs(e) for e in v_errs) / n, 2),
+        "vmax_rmse_kmh": round((sum(e * e for e in v_errs) / n) ** 0.5, 2),
+    }
 
 
 if __name__ == "__main__":

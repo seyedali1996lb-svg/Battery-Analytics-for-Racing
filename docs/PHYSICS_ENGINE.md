@@ -185,3 +185,22 @@ Where:
 - **Soft (C5):** $\alpha = 0.045\text{ s/lap}$, $\beta = 0.012$, $k_{\text{cliff}} \approx 14\text{ laps}$.
 - **Medium (C3):** $\alpha = 0.025\text{ s/lap}$, $\beta = 0.005$, $k_{\text{cliff}} \approx 22\text{ laps}$.
 - **Hard (C1):** $\alpha = 0.012\text{ s/lap}$, $\beta = 0.002$, $k_{\text{cliff}} \approx 34\text{ laps}$.
+
+---
+
+## 8. Probabilistic CRN Multi-Stint Strategy & Empirical Priors
+
+To bridge single-lap physics with full Grand Prix race strategy without conflating unidentifiable parameters with physical truth, the simulation suite includes three empirical modules:
+
+1. **Auditable OpenF1 Lap Cleaning (`simulation/lap_audit.py`):**
+   - Retains every lap row and assigns an explicit `exclude_reason` (`missing_time`, `lap_one`, `in_lap`, `out_lap`, `non_dry_compound`, `missing_tyre_life`, `non_green`, `deleted`, `slow`, or `ok`).
+   - Reconstructs `TrackStatus` from OpenF1 `race_control` messages and tests slow laps against a `1.07 * race_median` threshold.
+
+2. **Measured Pit-Loss & Neutralization Priors (`simulation/race_priors.py`):**
+   - Green-flag pit loss is measured as $(t_{\text{in}} + t_{\text{out}}) - 2 \cdot \tilde{t}_{\text{clean}}$ using surrounding clean laps on both sides of the stop, aggregated per circuit via MAD-clipped medians (global median $22.2\text{ s}$; e.g. Spa $18.2\text{ s}$, Imola $28.1\text{ s}$).
+   - Safety Car ($\approx 0.61/\text{race}$) and VSC ($\approx 0.43/\text{race}$) frequencies are shrunk toward the global mean using a Poisson-gamma empirical-Bayes prior strength estimator (`estimate_prior_strength`).
+
+3. **Common-Random-Numbers (CRN) Strategy Evaluation (`simulation/race_strategy.py`):**
+   - Linear wear slopes are anchored to empirical 2023–2025 hierarchical priors (Soft $0.058$, Medium $0.049$, Hard $0.037\text{ s/lap}$) scaled by `CIRCUIT_WEAR_MULTIPLIERS`, alongside optional 2026 quadratic thermal cliff terms ($\gamma_{\text{base}}$).
+   - Fresh compound pace offset ($\alpha$, soft vs. hard) is not uniquely identified by race lap times alone and is therefore treated as an explicit assumption swept across 1D and 2D `(soft_adv_s × deg_scale)` grids.
+   - All candidate multi-stint strategies are evaluated on identical random draws of degradation, compound offset, pit loss, and SC/VSC neutralizations, then ranked by expected regret ($\mathbb{E}[T_s - \min_{s'} T_{s'}]$).

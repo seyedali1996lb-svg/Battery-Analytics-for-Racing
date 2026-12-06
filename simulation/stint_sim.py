@@ -60,6 +60,71 @@ COMPOUND_SPECS: Dict[str, TireCompoundParams] = {
     ),
 }
 
+# Empirical linear degradation priors (s/lap of wear) anchored to 2023-2025
+# hierarchical Bayesian fits across 18 races (Soft 0.058, Medium 0.049, Hard 0.037).
+# Fresh compound pace offset (alpha) is NOT uniquely identified by race lap times
+# alone and should be swept via alpha_override / soft_adv rather than treated as fixed.
+EMPIRICAL_LINEAR_SLOPES: Dict[str, float] = {
+    "SOFT": 0.058,
+    "MEDIUM": 0.049,
+    "HARD": 0.037,
+}
+
+# Circuit-level wear severity multipliers (1.0 = championship median)
+CIRCUIT_WEAR_MULTIPLIERS: Dict[str, float] = {
+    "bahrain": 1.25,
+    "barcelona": 1.28,
+    "suzuka": 1.18,
+    "silverstone": 1.15,
+    "lusail": 1.22,
+    "cota": 1.10,
+    "spa": 1.05,
+    "hungaroring": 1.08,
+    "zandvoort": 1.12,
+    "interlagos": 1.06,
+    "melbourne": 0.95,
+    "shanghai": 1.04,
+    "miami": 0.96,
+    "imola": 0.92,
+    "monza": 0.85,
+    "redbullring": 0.98,
+    "montreal": 0.88,
+    "baku": 0.84,
+    "jeddah": 0.86,
+    "lasvegas": 0.88,
+    "singapore": 0.94,
+    "mexico": 0.90,
+    "yasmarina": 0.96,
+    "monaco": 0.72,
+}
+
+
+def resolve_compound_params(
+    compound_name: str,
+    circuit_key: Optional[str] = None,
+    alpha_override: Optional[float] = None,
+    deg_scale: float = 1.0,
+    use_empirical_beta: bool = False,
+) -> TireCompoundParams:
+    """
+    Resolve compound parameters with optional circuit wear multiplier, empirical
+    linear slope prior, degradation scale factor, and explicit alpha override.
+    """
+    base = COMPOUND_SPECS.get(compound_name.upper(), COMPOUND_SPECS["MEDIUM"])
+    beta = EMPIRICAL_LINEAR_SLOPES[base.name] if use_empirical_beta else base.beta
+    circuit_mult = CIRCUIT_WEAR_MULTIPLIERS.get(circuit_key.lower(), 1.0) if circuit_key else 1.0
+    scale = max(0.0, float(deg_scale)) * circuit_mult
+    alpha = base.alpha if alpha_override is None else float(alpha_override)
+    return TireCompoundParams(
+        name=base.name,
+        alpha=alpha,
+        beta=beta * scale,
+        gamma_base=base.gamma_base * scale,
+        cliff_lap=base.cliff_lap,
+        sigma=base.sigma,
+        rho=base.rho,
+    )
+
 
 @dataclass
 class StintLapSummary:
@@ -106,6 +171,10 @@ class StintSimulator:
         strategy_mode: StrategyMode = StrategyMode.TACTICAL_MANAGED,
         rear_regen_scale: float = 1.0,
         random_seed: Optional[int] = 42,
+        circuit_key: Optional[str] = None,
+        alpha_override: Optional[float] = None,
+        deg_scale: float = 1.0,
+        use_empirical_beta: bool = False,
     ) -> StintSimulationResult:
         """
         Simulates a continuous multi-lap Grand Prix stint with fuel burn-off,
@@ -113,7 +182,13 @@ class StintSimulator:
         """
         rng = np.random.default_rng(random_seed)
 
-        compound = COMPOUND_SPECS.get(compound_name.upper(), COMPOUND_SPECS["MEDIUM"])
+        compound = resolve_compound_params(
+            compound_name,
+            circuit_key=circuit_key,
+            alpha_override=alpha_override,
+            deg_scale=deg_scale,
+            use_empirical_beta=use_empirical_beta,
+        )
         current_fuel = starting_fuel_kg
         current_battery_temp = initial_battery_temp_c
         current_battery_energy = 4.0

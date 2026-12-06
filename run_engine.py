@@ -186,6 +186,7 @@ def main():
     parser.add_argument("--downcharge", action="store_true", help="Enable straight-line ICE generation (downcharging)")
     parser.add_argument("--optimize", action="store_true", help="Use Pontryagin/SQP optimal energy allocation")
     parser.add_argument("--stint", type=int, default=None, help="Simulate a multi-lap race stint of N laps (e.g. --stint 15)")
+    parser.add_argument("--strategy", action="store_true", help="Run CRN Monte Carlo multi-stint pit strategy & sensitivity grid")
     parser.add_argument("--list-tracks", action="store_true", help="List all 24 registered championship circuits and exit")
     parser.add_argument("--render-plot", action=argparse.BooleanOptionalAction, default=True, help="Generate high-res comparison plot (use --no-render-plot to disable)")
     parser.add_argument("--render-html", action=argparse.BooleanOptionalAction, default=True, help="Generate interactive 60 FPS HTML5 HUD (use --no-render-html to disable)")
@@ -218,6 +219,16 @@ def main():
             build_index_html()
         print(f"\n[Launching Web Hub] Opening: {hub_path}")
         webbrowser.open(f"file:///{hub_path}")
+        return
+
+    if args.strategy:
+        circuit_key = resolve_circuit_key(args)
+        from simulation.race_strategy import run_circuit_strategy_crn
+        ranking, grid = run_circuit_strategy_crn(circuit_key)
+        print(f"\n=== CRN PIT STRATEGY RANKING: {circuit_key.upper()} ===")
+        print(ranking.head(8).to_string(index=False))
+        print("\n=== 2D SENSITIVITY GRID (soft_adv_s x deg_scale) ===")
+        print(grid.to_string(index=False))
         return
 
     # Driver Battle Mode

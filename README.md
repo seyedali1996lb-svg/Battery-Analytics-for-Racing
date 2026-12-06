@@ -14,7 +14,8 @@ An independent motorsport engineering analytics, optimal control, and telemetry 
    - **Dual-Node Electro-Thermal Battery Dynamics**: 4.0 MJ usable window, C-rate tracking (**184C–210C peak**), calibrated $3.5\text{ m}\Omega$ internal resistance Joule heating ($I^2 R \approx 1.5 - 3.5\text{ kW}$) + 98% SiC inverter loss dissipation, and core-to-surface thermal gradients.
    - **Braking Kinetic Recovery & Plating Risk Proxy**: 350 kW brake-by-wire regeneration monitored against an empirical linear anode plating risk proxy ($\eta_{\text{plating}} < 0\text{ mV}$).
    - **Optimal Control Allocation**: Spatial Pontryagin's Minimum Principle (PMP) numerical optimizer solving for energy-optimal deployment profiles $P^*(s)$ over $1/v^3$ sensitivity.
-   - **Empirical Tire Wear & Stints**: Multi-lap stint stepping with quadratic thermal wear across Soft, Medium, and Hard compounds, AR(1) pace noise, and cliff detection.
+   - **Empirical Tire Wear & Stints**: Multi-lap stint stepping with quadratic thermal wear across Soft, Medium, and Hard compounds, AR(1) pace noise, cliff detection, and circuit-level wear priors.
+   - **CRN Probabilistic Pit-Strategy & OpenF1 Auditing (`simulation/lap_audit.py`, `simulation/race_priors.py`, `simulation/race_strategy.py`)**: Auditable OpenF1 lap-quality flagging (`flag_laps`), measured circuit pit-loss and Poisson-gamma shrunk SC/VSC priors, and Common-Random-Numbers (CRN) expected-regret strategy ranking with 1D/2D sensitivity sweeps over unidentifiable compound pace offsets.
 
 2. **Complete 24-Circuit 2026 Championship Registry (`/tracks`)**
    - Full 2026 calendar (Monza, Spa, Monaco, Silverstone, Suzuka, Interlagos, COTA, etc.) calibrated to exact FIA circuit lengths.
@@ -51,6 +52,9 @@ python run_engine.py --track monza --optimize
 
 # Run full multi-stint tire degradation analysis
 python run_engine.py --track spa --stint 20
+
+# Run Common-Random-Numbers (CRN) probabilistic pit-strategy & sensitivity grid
+python run_engine.py --track monza --strategy
 
 # Run all 24 championship rounds
 python run_engine.py --all-tracks
@@ -98,8 +102,11 @@ Battery Racing/
 │   ├── driver_battle.py          # Sector-by-sector head-to-head tactical evaluator
 │   ├── energy_strategy.py        # Tactical styles (smart clipping, downcharging, MOM)
 │   ├── events.py                 # Telemetry event detector (cliffs, plating, tapers)
+│   ├── lap_audit.py              # Auditable OpenF1 lap-quality flagging (exclude_reason)
 │   ├── lap_sim.py                # Forward Euler numerical lap time & energy integrator
 │   ├── optimizer.py              # Pontryagin's Minimum Principle (PMP) optimal solver
+│   ├── race_priors.py            # Measured pit-loss & Poisson-gamma shrunk SC/VSC priors
+│   ├── race_strategy.py          # CRN Monte Carlo multi-stint strategy & sensitivity sweeps
 │   └── stint_sim.py              # Empirical quadratic tire wear & multi-lap stint engine
 ├── tracks/                       # 24 Grand Prix Circuit Registry
 │   ├── calendar.py               # Complete 2026 FIA World Championship calendar
@@ -131,9 +138,10 @@ Battery Racing/
 │   ├── tracks/                   # Per-circuit on-demand JSON/JS chunks + manifest
 │   ├── static/                   # Modular Web Hub CSS (hub.css) & JS (hub.js)
 │   └── index.html                # Unified Interactive 24-Circuit Web Hub
-├── calibrate_benchmark.py        # Multi-provider residual calibration benchmark
+├── calibrate_benchmark.py        # Multi-provider residual calibration & audit benchmark
 ├── run_engine.py                 # Unified CLI entrypoint
-└── test_sim.py                   # Automated physics-invariant verification suite
+├── test_sim.py                   # Automated physics-invariant verification suite
+└── test_strategy_suite.py        # Unit tests for lap audit, priors & CRN strategy sim
 ```
 
 ---
@@ -164,6 +172,7 @@ The unified CLI entrypoint `run_engine.py` supports comprehensive configuration:
 | `--all-tracks` | *(flag)* | Sequentially simulate all 24 Grand Prix circuits | `--all-tracks` |
 | `--optimize` | *(flag)* | Solve energy allocation using Pontryagin's Minimum Principle | `--track monza --optimize` |
 | `--stint` | `<laps>` | Run multi-lap stint with empirical quadratic tire wear across Soft/Med/Hard | `--track spa --stint 20` |
+| `--strategy` | *(flag)* | Run CRN Monte Carlo multi-stint pit strategy ranking & 2D sensitivity grid | `--track monza --strategy` |
 | `--build-dataset`| *(flag)* | Recompute the master 24-race dataset in parallel across CPU cores | `--build-dataset` |
 | `--web-hub` | *(flag)* | Compile the production single-file Web Hub (`output/index.html`) | `--web-hub` |
 | `--open` | *(flag)* | Automatically open generated visualizations in your default browser | `--track monza --open` |
@@ -211,6 +220,7 @@ Under Article 5.4.9 (Manual Override Mode / Overtake), the trailing car retains 
 To run the verification test suites:
 ```bash
 python test_sim.py
+python test_strategy_suite.py
 python briefings/test_briefings_tools.py
 ```
 To lint briefings against `AGENTS.md` and update the local SQLite tracker:
