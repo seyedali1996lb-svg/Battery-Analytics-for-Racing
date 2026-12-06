@@ -45,6 +45,7 @@ The authoritative engineering standard for writing human-authentic technical pos
 - Surface-level lexical and punctuation blacklists (banned buzzwords, em-dash caps, zero emojis).
 - Deep-level structural blacklists (banning observational hooks, symmetrical numbered lists, restatement pivots, and polite polling questions).
 - Technical grounding playbook and before/after case study.
+- Automated enforcement via `briefings/lint_briefing.py` (pre-flight scorer) and `briefings/briefings_db.py` (SQLite briefings & simulation runs tracker).
 
 ---
 

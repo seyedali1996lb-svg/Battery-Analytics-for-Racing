@@ -119,7 +119,10 @@ Battery Racing/
 │   ├── linkedin_final_post.md    # Production copy-paste LinkedIn engineering post
 │   ├── technical_analysis.md     # In-depth engineering whitepaper & mathematical proofs
 │   ├── linkedin_posts.md         # Technical executive briefings & post templates
-│   └── linkedin_generator.py     # Programmatic post generator from simulation runs
+│   ├── linkedin_generator.py     # Programmatic post generator from simulation runs
+│   ├── lint_briefing.py          # Automated pre-flight linter & scorer (AGENTS.md)
+│   ├── briefings_db.py           # SQLite tracker for briefings & simulation runs
+│   └── test_briefings_tools.py   # Unit tests for briefing linter & SQLite tracker
 ├── AGENTS.md                     # Formal engineering, modeling & publication standards
 ├── output/                       # Compiled assets & precomputed championship datasets
 │   ├── antonelli_turn14_incident_reconstruction.png # Executive 3-panel incident figure
@@ -205,9 +208,16 @@ Under Article 5.4.9 (Manual Override Mode / Overtake), the trailing car retains 
 
 ## 🧪 Verification & Benchmarking
 
-To run the verification test suite:
+To run the verification test suites:
 ```bash
 python test_sim.py
+python briefings/test_briefings_tools.py
+```
+To lint briefings against `AGENTS.md` and update the local SQLite tracker:
+```bash
+python briefings/lint_briefing.py --all
+python briefings/briefings_db.py scan
+python briefings/briefings_db.py list
 ```
 To run benchmarks on any Grand Prix:
 ```bash
