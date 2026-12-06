@@ -196,4 +196,5 @@ Before approving or publishing any technical briefing:
 - [ ] **No polite polling closings:** ends on hard technical dilemma or punchline.
 - [ ] **Explicit physical numbers & units:** $350\text{ kW}$, $290\text{ km/h}$, $0.3\text{ MJ}$, $\frac{dE}{dt}$.
 - [ ] **Bilateral trade-off quantified:** costs and benefits both simulated.
-- [ ] **Length safety margin:** 2,000–2,800 characters for LinkedIn (strictly $<3,000$).
+- [ ] **Length safety margin:** 1,600–2,800 characters for LinkedIn (strictly $<3,000$; plain text without backticks or asterisks; `≤4` hashtags; move dense citations/loss breakdowns to First Comment).
+- [ ] **Single-thesis & epistemic discipline (Abu Dhabi 2026):** one transferable engineering claim, zero circular fits, separate OpenF1 data vs. assumptions vs. model outputs, accurate 2026 rules (no DRS; `+0.5 MJ` additional *harvesting* allowance under Article C5.2.10 iii), and light-mode editorial graphics leading with the primary signal panel.

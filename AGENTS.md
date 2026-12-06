@@ -110,7 +110,37 @@ Modern AI classifiers (such as Pangram 4 and platform-level MoE detector models)
 
 - Classifiers struggle against dense, domain-specific reality. Always saturate the prose with:
   - Exact quantities with units: $350\text{ kW}$, $290\text{ km/h}$, $0.3\text{ MJ}$, $\frac{dE}{dt}$, $I^2R$, $0.86\text{ s}$, $9.0\text{ km/h}$.
-  - Concrete regulation clauses: FIA Article 5.4.8, Article 5.4.9.
-  - Deterministic visual code: Figures must be generated via Python/Matplotlib scripts (`render/incident_plot.py`) rather than generative AI imagery.
+  - Concrete regulation clauses: FIA Article 5.4.8, Article 5.4.9, Article C5.2.10 iii.
+  - Deterministic visual code: Figures must be generated via Python/Matplotlib scripts (`render/abudhabi_2026_plot.py`, `render/incident_plot.py`) rather than generative AI imagery.
+
+---
+
+## 6. Post-Creation & Editorial Graphic Playbook (Abu Dhabi 2026 Lessons)
+
+Every future LinkedIn post and companion figure must follow these operational lessons:
+
+### A. Single-Thesis Value & Epistemic Honesty
+1. **One Post, One Transferable Engineering Claim:** Focus on a clear energy/controls trade-off for automotive, battery, and powertrain peers (e.g., *Overtake Mode trades borrowed pack energy for straight-line speed*), using the race moment as a concrete example rather than writing a lap-by-lap race recap.
+2. **No Circular Fits:** Never tune parameters to match an observed driver speed and present the output as validation. If a baseline is assumed or tuned, label it `assumed` explicitly or omit it.
+3. **Separate Data, Assumptions, and Outputs:**
+   - Clearly distinguish **OpenF1 data** (`intervals`, `date_start`, `car_data` peaks), **assumptions** (fuel load, entry SoC, `~60% RH` for air density), and **model outputs** (`Vmax`, `empty_at`, sector time).
+   - Never write *"calibrated to OpenF1"* when only weather comes from OpenF1; write *"OpenF1 session conditions"*.
+   - Do not claim full-lap consequences from a single-straight model; frame unmodeled full-lap behavior as an open engineering question.
+4. **2026 Rules Accuracy:**
+   - **No DRS in 2026:** Overtake Mode replaced DRS; always refer to DRS in the past tense.
+   - **+0.5 MJ Harvesting Allowance:** Overtake Mode allows up to `0.5 MJ` of additional *harvesting* per lap (Article C5.2.10 iii), not free extra deployment.
+   - **Taper Caveat:** Published sources differ on where standard taper hits zero (`~345–355 km/h`); state clearly which curve the model implements (`290–355 km/h`).
+   - **Close Energy Balances:** Always account for internal battery $I^2R$ and inverter losses ($E_{\text{init}} - E_{\text{shaft}} + E_{\text{regen}} - E_{\text{loss}} = E_{\text{end}}$).
+
+### B. LinkedIn Formatting & First-Comment Split
+- **Plain Text Only:** Strip all markdown backticks (`` ` ``) and `*asterisks*` before finalizing LinkedIn `.md` files.
+- **Tight Main Post (~1,600–2,000 chars, ≤4 hashtags):** Keep the main post focused on the core claim and trade-off; move regulation citations, atmospheric/loss breakdowns, and repo links into a **First Comment**.
+
+### C. Light-Mode Editorial Graphic Standards
+1. **Light Mode Over Dark Neon:** Use a clean white/off-white editorial palette (`#FFFFFF` / `#FAFAFA`, `#0F172A` ink, `#E2E8F0` gridlines, royal blue `#1D4ED8` vs. neutral slate `#64748B` dashed) for high mobile readability.
+2. **Plain Track Terminology:** Use universally understood corner/straight names (e.g., *"Turn 7–9 straight"*) instead of obscure local circuit names.
+3. **Lead With the Key Signal:** Place the primary engineering panel on top at larger height (e.g., **Usable Battery Energy** at `1.25x` above **Speed** at `1.0x`), and title the chart around what the simulation actually shows (never promise an overtake if the plot only shows two cars on a straight).
+4. **Exact Shading & Region Labels:** Start braking-zone shading at the **simulated braking onset** (`mguk_power_kw < 0` / speed drop) rather than corner apex geometry alone, and label key regimes (e.g., *"Pack empty: no deployment"*) directly in unobstructed space.
+
 
 

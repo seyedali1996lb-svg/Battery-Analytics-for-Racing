@@ -116,6 +116,7 @@ Battery Racing/
 │   ├── spa.py                    # Circuit de Spa-Francorchamps template
 │   └── track.py                  # Geometric path interpolation & elevation curves
 ├── render/                       # Visualization & publication engines
+│   ├── abudhabi_2026_plot.py     # Yas Marina Lap 57 Overtake Mode energy cost figure
 │   ├── animator.py               # 2D motion trail GIF/video renderer
 │   ├── build_hub_data.py         # Multi-core parallel precomputation of all 24 GPs
 │   ├── generate_web_hub.py       # Production compiler for Unified Web Hub
@@ -124,6 +125,7 @@ Battery Racing/
 │   ├── telemetry_plot.py         # 4-panel publication-grade dark-mode telemetry charts
 │   └── web_hub_template.html     # Responsive 60-144 FPS Web Hub & Battle Studio template
 ├── briefings/                    # Technical whitepapers & LinkedIn engineering posts
+│   ├── linkedin_abudhabi_2026.md # 2026 Abu Dhabi GP Overtake Mode energy cost brief
 │   ├── linkedin_final_post.md    # Production copy-paste LinkedIn engineering post
 │   ├── technical_analysis.md     # In-depth engineering whitepaper & mathematical proofs
 │   ├── linkedin_posts.md         # Technical executive briefings & post templates
@@ -133,6 +135,7 @@ Battery Racing/
 │   └── test_briefings_tools.py   # Unit tests for briefing linter & SQLite tracker
 ├── AGENTS.md                     # Formal engineering, modeling & publication standards
 ├── output/                       # Compiled assets & precomputed championship datasets
+│   ├── abudhabi_2026_lap57_overtake.png # 2-panel light-mode Overtake Mode energy figure
 │   ├── antonelli_turn14_incident_reconstruction.png # Executive 3-panel incident figure
 │   ├── championship_data.json    # Precomputed master 24-race telemetry dataset
 │   ├── championship_data.js      # Full dataset bundle
@@ -159,6 +162,7 @@ For in-depth mathematical formulations, regulatory analyses, and operator guides
 - 🖥️ **[Unified Web Hub & Operator Manual](docs/WEB_HUB_USER_GUIDE.md):** Complete guide to the 60–144 FPS offline dashboard, offscreen canvas caching, Driver Battle Studio, live ECU tuning sandbox, 6-slide HD carousel generator, and 17-channel HIL dyno exporter.
 - 📑 **[Engineering Whitepaper: The 11.4s Paradox](briefings/technical_analysis.md):** Deep technical paper detailing the 2026 energy deficit, gear-downcharging thermodynamics, and the low-speed kinetic sensitivity law ($\frac{\partial T}{\partial E} \propto \frac{1}{v^3}$).
 - 🏁 **[Turn 14 Incident Case Study & Post](briefings/linkedin_final_post.md):** Mathematical reconstruction and LinkedIn publication analyzing Antonelli's 2026 Las Vegas GP harvesting disruption and tactical floor reserve solutions.
+- 🔋 **[Abu Dhabi GP Overtake Mode Case Study & Post](briefings/linkedin_abudhabi_2026.md):** Single-straight energy cost analysis (`+0.253 s` vs. `-0.39 MJ` pack deficit, hitting `0.00 MJ` before Turn 9 braking) anchored to OpenF1 Session `#11436` and [abudhabi_2026_lap57_overtake.png](output/abudhabi_2026_lap57_overtake.png).
 - 📐 **[Engineering & Modeling Standards](AGENTS.md):** Repository rules governing first-principles modeling, telemetry attribution, physical conservation limits, and visual clarity.
 - ✍️ **[Human-Authentic Publication Standard](docs/HUMAN_AUTHENTIC_PUBLICATION_STANDARD.md):** Anti-AI-detector standard detailing surface and deep structural blacklists, MoE classifier mechanics, and human engineering cadence.
 

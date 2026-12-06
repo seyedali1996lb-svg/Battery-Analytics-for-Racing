@@ -46,7 +46,7 @@ The authoritative engineering standard for writing human-authentic technical pos
 - Classifier mechanics: hard-negative mining, synthetic mirrors, and statistical cadence.
 - Surface-level lexical and punctuation blacklists (banned buzzwords, em-dash caps, zero emojis).
 - Deep-level structural blacklists (banning observational hooks, symmetrical numbered lists, restatement pivots, and polite polling questions).
-- Technical grounding playbook and before/after case study.
+- Technical grounding playbook and before/after case study (including Abu Dhabi 2026 single-thesis and light-mode editorial graphic standards).
 - Automated enforcement via `briefings/lint_briefing.py` (pre-flight scorer) and `briefings/briefings_db.py` (SQLite briefings & simulation runs tracker).
 
 ---
