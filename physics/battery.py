@@ -119,8 +119,8 @@ class AdvancedEnergyStoreModel:
         self.total_inverter_loss_mj = 0.0
         self.total_energy_drained_mj = 0.0
 
-    def reset(self, initial_energy_mj: float = ES_USABLE_CAPACITY_MJ, initial_temp_c: float = 45.0):
-        self.energy_mj = initial_energy_mj
+    def reset(self, initial_energy_mj: Optional[float] = None, initial_temp_c: float = 45.0):
+        self.energy_mj = self.usable_capacity_mj if initial_energy_mj is None else initial_energy_mj
         self.temp_core_c = initial_temp_c
         self.temp_surface_c = initial_temp_c - 2.0
         self.temp_coolant_in_c = self.ambient_temp_c + 6.0
@@ -183,7 +183,8 @@ class AdvancedEnergyStoreModel:
             thermal_throttle_mult = max(0.2, 1.0 - (overheat / 15.0))
 
         # 2. Maximum power transfer limit (discriminant = 0): P_max = V_ocv^2 / (4 * R_int)
-        inv_eff = 0.985
+        i_est = (v_ocv / (2.0 * max(0.0001, r_int)))
+        inv_eff = max(0.92, 0.985 - 0.012 * (i_est / 500.0) - 0.006 * max(0.0, self.temp_surface_c - 25.0) / 50.0)
         p_max_transfer_kw = ((v_ocv ** 2) / (4.0 * max(0.0001, r_int)) * inv_eff) / 1000.0
 
         # 3. Inverter undervoltage clamping limit (V_terminal >= V_min_inverter)
@@ -286,24 +287,29 @@ class AdvancedEnergyStoreModel:
             if plating_overpotential_mv < 0.0:
                 is_plating_risk = True
 
-        # Energy update
+        # Energy update (scale step losses proportionally on clamping so energy balance closes exactly)
         prev_energy_mj = self.energy_mj
+        step_joule_mj = (joule_heat_kw * dt) / 1000.0
+        step_inv_mj = (inv_loss_kw * dt) / 1000.0
         if effective_power_kw >= 0.0:
             drain_kw = effective_power_kw + joule_heat_kw + inv_loss_kw
             delta_e_mj = (drain_kw * dt) / 1000.0
             self.energy_mj = max(0.0, self.energy_mj - delta_e_mj)
             actual_drain_mj = prev_energy_mj - self.energy_mj
+            frac = (actual_drain_mj / delta_e_mj) if delta_e_mj > 1e-12 else 0.0
             self.total_energy_drained_mj += actual_drain_mj
-            self.total_energy_deployed_mj += (effective_power_kw * dt) / 1000.0
+            self.total_energy_deployed_mj += ((effective_power_kw * dt) / 1000.0) * frac
+            self.total_joule_heat_loss_mj += step_joule_mj * frac
+            self.total_inverter_loss_mj += step_inv_mj * frac
         else:
             harvest_kw = max(0.0, abs(effective_power_kw) - joule_heat_kw - inv_loss_kw)
             delta_e_mj = (harvest_kw * dt) / 1000.0
             self.energy_mj = min(self.usable_capacity_mj, self.energy_mj + delta_e_mj)
             actual_harvest_mj = self.energy_mj - prev_energy_mj
+            frac = (actual_harvest_mj / delta_e_mj) if delta_e_mj > 1e-12 else 0.0
             self.total_energy_harvested_mj += actual_harvest_mj
-
-        self.total_joule_heat_loss_mj += (joule_heat_kw * dt) / 1000.0
-        self.total_inverter_loss_mj += (inv_loss_kw * dt) / 1000.0
+            self.total_joule_heat_loss_mj += step_joule_mj * frac
+            self.total_inverter_loss_mj += step_inv_mj * frac
 
         # Dual-Node Electro-Thermal ODE with 1D Dielectric Immersion Fluid Flow
         # Core-to-surface internal conduction

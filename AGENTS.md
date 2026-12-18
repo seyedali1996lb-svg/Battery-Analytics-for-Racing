@@ -137,10 +137,17 @@ Every future LinkedIn post and companion figure must follow these operational le
 - **Tight Main Post (~1,600–2,000 chars, ≤4 hashtags):** Keep the main post focused on the core claim and trade-off; move regulation citations, atmospheric/loss breakdowns, and repo links into a **First Comment**.
 
 ### C. Light-Mode Editorial Graphic Standards
-1. **Light Mode Over Dark Neon:** Use a clean white/off-white editorial palette (`#FFFFFF` / `#FAFAFA`, `#0F172A` ink, `#E2E8F0` gridlines, royal blue `#1D4ED8` vs. neutral slate `#64748B` dashed) for high mobile readability.
+1. **Light Mode Over Dark Neon:** Use the shared editorial module `render/editorial_style.py` (`#FFFFFF` / `#FAFAFA`, `#0F172A` ink, `#E2E8F0` gridlines, royal blue `#1D4ED8` vs. neutral slate `#64748B` dashed, crimson `#B91C1C` kicker) for high mobile readability and consistent visual identity across all figures.
 2. **Plain Track Terminology:** Use universally understood corner/straight names (e.g., *"Turn 7–9 straight"*) instead of obscure local circuit names.
 3. **Lead With the Key Signal:** Place the primary engineering panel on top at larger height (e.g., **Usable Battery Energy** at `1.25x` above **Speed** at `1.0x`), and title the chart around what the simulation actually shows (never promise an overtake if the plot only shows two cars on a straight).
 4. **Exact Shading & Region Labels:** Start braking-zone shading at the **simulated braking onset** (`mguk_power_kw < 0` / speed drop) rather than corner apex geometry alone, and label key regimes (e.g., *"Pack empty: no deployment"*) directly in unobstructed space.
+5. **Visual Provenance Encoding:** Whenever a figure combines OpenF1 measurements, simulation outputs, and assumed baseline parameters, visually distinguish them using `PROVENANCE_STYLES` / `add_provenance_legend()` (`Observed (OpenF1)` solid dark circle vs. `Model Output` blue curve vs. `Assumed Input` hollow violet diamond) and include the mandatory `Forward Dynamics Simulation Output (Not Constructor Telemetry)` footer via `add_editorial_footer()`.
+6. **Energy Waterfalls & Break-Even Panels:** Prefer `plot_energy_waterfall()` when decomposing energy balances ($E_{\text{start}} - E_{\text{deploy}} - E_{\text{loss}} + E_{\text{regen}} = E_{\text{end}}$, enforced to closure) and `plot_breakeven_curve()` when showing sensitivity thresholds.
+
+### D. Analytical Rigor & Publishing Cadence (2027+ Playbook)
+1. **Break-Even Thresholds Over Single-Point Estimates:** Do not rely solely on a single simulated run under one assumed starting SoC or fuel load. Sweep the key unknown parameter (e.g., entry SoC, tow/drag delta, or regen efficiency) to state a **transferable break-even threshold** (e.g., *"minimum entry SoC required to avoid hitting 0.00 MJ before Turn 9 braking"*).
+2. **Topic Sourcing Beyond Race Recaps:** Balance post-race reconstructions with (a) **pre-race constraint previews** (Saturday night after Quali using live OpenF1 weather/speed traps), (b) **audit/myth-busting checks** of viral broadcast or social claims, and (c) **off-season cross-circuit syntheses** across all 24 tracks.
+3. **Steady Cadence Over Batch Drops:** Publish on a predictable rhythm tied to live race weekends (Saturday constraint preview or Monday/Tuesday post-race audit) and flagship cross-season syntheses during the off-season, rather than batch-dropping multiple posts at once.
 
 
 

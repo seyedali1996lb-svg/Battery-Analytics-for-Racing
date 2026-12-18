@@ -10,7 +10,7 @@ An independent motorsport engineering analytics, optimal control, and telemetry 
    - **400 kW ICE + 350 kW MGU-K** (up from 120 kW in 2022–2025).
    - **FIA Article 5.4.8 Speed Taper Curve**: Linear derate from 350 kW at 290 km/h to 0 kW at 355 km/h.
    - **FIA Article 5.4.9 Manual Override Mode (MOM)**: Extended push-to-pass override holding 350 kW up to 337 km/h before tapering to 0 kW at 355 km/h.
-   - **Active Aerodynamics**: Z-Mode (cornering downforce) vs. X-Mode (55% drag reduction on straights).
+   - **Active Aerodynamics**: Z-Mode (cornering downforce) vs. X-Mode (~18.3% drag reduction on straights, `CdA` `1.15 -> 0.94 m²`).
    - **Dual-Node Electro-Thermal Battery Dynamics**: 4.0 MJ usable window, C-rate tracking (**184C–210C peak**), calibrated $3.5\text{ m}\Omega$ internal resistance Joule heating ($I^2 R \approx 1.5 - 3.5\text{ kW}$) + 98% SiC inverter loss dissipation, and core-to-surface thermal gradients.
    - **Braking Kinetic Recovery & Plating Risk Proxy**: 350 kW brake-by-wire regeneration monitored against an empirical linear anode plating risk proxy ($\eta_{\text{plating}} < 0\text{ mV}$).
    - **Optimal Control Allocation**: Spatial Pontryagin's Minimum Principle (PMP) numerical optimizer solving for energy-optimal deployment profiles $P^*(s)$ over $1/v^3$ sensitivity.
@@ -57,25 +57,27 @@ python run_engine.py --track spa --stint 20
 python run_engine.py --track monza --strategy
 
 # Run all 24 championship rounds
-python run_engine.py --all-tracks
+python run_engine.py --track all
+
+# Run under FIA 2027 Power Unit regulations (420 kW ICE / 300 kW std / 375 kW regen / 4.5 MJ)
+python run_engine.py --track yasmarina --reg-year 2027
 
 # Run the dedicated 2026 Las Vegas Turn 14 Incident Reconstruction
 python render/incident_plot.py
+
+# Run the 2026 24-Circuit Energy Trap Index audit & editorial chart
+python render/season_2026_energy_index.py
 ```
 
 ### 3. Build Web Hub Dataset & Compile Interactive Hub
 ```bash
-# Precompute 24-circuit dataset across CPU cores (parallelized)
-python render/build_hub_data.py
-
-# Compile unified HTML Web Hub
-python render/generate_web_hub.py
+# Precompute 24-circuit dataset and compile unified HTML Web Hub
+python run_engine.py --build-hub
 ```
 
 ### 4. Open Interactive Telemetry Cockpit
-Simply open `output/index.html` in any web browser!
 ```bash
-Start-Process output/index.html
+python run_engine.py --web
 ```
 
 ---
@@ -93,8 +95,7 @@ Battery Racing/
 ├── physics/                      # Core vehicle dynamics & physical models
 │   ├── aero.py                   # Z-Mode / X-Mode aero maps, altitude air density ρ(h)
 │   ├── battery.py                # Dual-node electro-thermal, voltage sag, Li plating
-│   ├── constants.py              # FIA 2026 technical constants (400kW ICE, 350kW MGU-K)
-│   ├── engine.py                 # Combustion thermal efficiency & BSFC fuel flow
+│   ├── constants.py              # FIA 2026 & 2027 regulation constants and presets
 │   ├── powertrain.py             # SiC inverter efficiency, torque blending, BBW regen
 │   ├── teams.py                  # 2026 constructors (11) & drivers (22) database
 │   └── vehicle.py                # Vehicle mass, weight transfer, and geometry
@@ -110,8 +111,7 @@ Battery Racing/
 │   ├── stint_sim.py              # Empirical quadratic tire wear & multi-lap stint engine
 │   └── telemetry_validator.py    # FastF1 spatial kinematic trace validator (v(s), Vmin, braking)
 ├── tracks/                       # 24 Grand Prix Circuit Registry
-│   ├── calendar.py               # Complete 24-round 2026 calendar & registry validator
-│   ├── circuits.py               # Closed 3D geometries, corner apexes, elevation profiles
+│   ├── calendar.py               # Complete 24-round 2026 calendar, geometries & registry validator
 │   ├── monza.py                  # Autodromo Nazionale Monza template
 │   ├── spa.py                    # Circuit de Spa-Francorchamps template
 │   └── track.py                  # Geometric path interpolation & elevation curves
@@ -119,10 +119,12 @@ Battery Racing/
 │   ├── abudhabi_2026_plot.py     # Yas Marina Lap 57 Overtake Mode energy cost figure
 │   ├── animator.py               # 2D motion trail GIF/video renderer
 │   ├── build_hub_data.py         # Multi-core parallel precomputation of all 24 GPs
+│   ├── editorial_style.py        # Shared light-mode editorial plotting & waterfall module
 │   ├── generate_web_hub.py       # Production compiler for Unified Web Hub
 │   ├── incident_plot.py          # Dedicated 3-panel Turn 14 incident reconstruction engine
 │   ├── interactive_html.py       # Standalone 60 FPS single-race telemetry cockpit
-│   ├── telemetry_plot.py         # 4-panel publication-grade dark-mode telemetry charts
+│   ├── season_2026_energy_index.py # 24-circuit Energy Trap Index & break-even sweep
+│   ├── telemetry_plot.py         # 5-panel publication-grade dark-mode telemetry charts
 │   └── web_hub_template.html     # Responsive 60-144 FPS Web Hub & Battle Studio template
 ├── briefings/                    # Technical whitepapers & LinkedIn engineering posts
 │   ├── linkedin_abudhabi_2026.md # 2026 Abu Dhabi GP Overtake Mode energy cost brief
@@ -174,18 +176,24 @@ The unified CLI entrypoint `run_engine.py` supports comprehensive configuration:
 
 | Flag | Argument | Description | Example |
 | :--- | :--- | :--- | :--- |
-| `--track` | `<key>` | Select circuit by key (e.g. `monza`, `spa`, `silverstone`, `monaco`) | `--track monza` |
+| `--track` | `<key>` | Select circuit by key (or `all` for all 24 tracks) | `--track monza` / `--track all` |
 | `--round` | `<int>` | Select circuit by championship round number (1 to 24) | `--round 16` |
-| `--all-tracks` | *(flag)* | Sequentially simulate all 24 Grand Prix circuits | `--all-tracks` |
+| `--reg-year` | `2026\|2027` | Select FIA Power Unit regulation spec year | `--reg-year 2027` |
+| `--session` | `<session>` | Select weekend session (`fp1`..`quali`, `race`) | `--session quali` |
+| `--fetch-live` | *(toggle)* | Fetch live weather & benchmarks (`--no-fetch-live` for offline) | `--no-fetch-live` |
+| `--downcharge` | *(flag)* | Enable straightaway ICE downcharging (super-clipping) | `--track monza --downcharge` |
 | `--optimize` | *(flag)* | Solve energy allocation using Pontryagin's Minimum Principle | `--track monza --optimize` |
-| `--stint` | `<laps>` | Run multi-lap stint with empirical quadratic tire wear across Soft/Med/Hard | `--track spa --stint 20` |
+| `--stint` | `<laps>` | Run multi-lap stint with empirical quadratic tire wear | `--track spa --stint 20` |
 | `--strategy` | *(flag)* | Run CRN Monte Carlo multi-stint pit strategy ranking & 2D sensitivity grid | `--track monza --strategy` |
-| `--build-dataset`| *(flag)* | Recompute the master 24-race dataset in parallel across CPU cores | `--build-dataset` |
-| `--web-hub` | *(flag)* | Compile the production single-file Web Hub (`output/index.html`) | `--web-hub` |
-| `--open` | *(flag)* | Automatically open generated visualizations in your default browser | `--track monza --open` |
-| `--render-anim` | *(flag)* | Generate 2D animated motion trail GIF clip | `--track monza --render-anim` |
-| `--no-chart` | *(flag)* | Skip generating static matplotlib 4-panel telemetry PNG charts | `--all-tracks --no-chart` |
-| `--no-hud` | *(flag)* | Skip generating standalone single-circuit HTML5 HUD | `--track monza --no-hud` |
+| `--battle` | `<A> <B>` | Simulate head-to-head driver battle | `--battle verstappen hamilton` |
+| `--grid` | *(flag)* | Simulate full 22-car grid qualifying shootout | `--track monza --grid` |
+| `--build-hub` | *(flag)* | Precompute 24-race dataset and compile `output/index.html` | `--build-hub` |
+| `--web` | *(flag)* | Open the Unified 24-Track Web Hub in browser | `--web` |
+| `--linkedin-post` | *(flag)* | Generate a LinkedIn engineering post for the selected circuit | `--track monza --linkedin-post` |
+| `--list-tracks` | *(flag)* | List all 24 registered championship circuits and exit | `--list-tracks` |
+| `--render-anim` | *(flag)* | Generate 2D animated motion trail GIF/MP4 clip | `--track monza --render-anim` |
+| `--no-render-plot` | *(flag)* | Skip generating static matplotlib 5-panel telemetry PNG charts | `--track all --no-render-plot` |
+| `--no-render-html` | *(flag)* | Skip generating standalone single-circuit HTML5 HUD | `--track monza --no-render-html` |
 
 ---
 
@@ -218,7 +226,7 @@ Under Article 5.4.9 (Manual Override Mode / Overtake), the trailing car retains 
 ## 📌 Model Assumptions & Regulatory Baseline
 - **Simulation Type:** Forward numerical longitudinal lap simulator (Forward-Euler integrator with 2.0m spatial resolution).
 - **Public vs. Proprietary Data:** F1 teams do not publish live battery SoC, ERS energy flows, or cell thermal telemetry. All energy traces, SoC percentages, cell C-rates, and internal Joule heating losses ($I^2R$) in this repository are **synthetic first-principles model outputs**, not ingested telemetry from private constructor ECUs.
-- **Regulatory Baseline:** Calibrated against the published FIA 2026 Technical Regulations (Power Unit Art 5.4, Active Aero Art 3, minimum car mass 768 kg, minimum Energy Store mass 35 kg). Late-season sporting tweaks (e.g., 250 kW deployment outside designated acceleration zones) can be toggled via `--derate` CLI flags.
+- **Regulatory Baseline:** Calibrated against the published FIA 2026 Technical Regulations (Power Unit Art 5.4, Active Aero Art 3, minimum car mass 768 kg, minimum Energy Store mass 35 kg), with `--reg-year 2027` support for the agreed 2027 Power Unit package (420 kW ICE, 300 kW standard / 350 kW overtake MGU-K, 375 kW regen, 4.5 MJ usable buffer).
 
 ---
 
@@ -227,9 +235,12 @@ Under Article 5.4.9 (Manual Override Mode / Overtake), the trailing car retains 
 To run the verification test suites:
 ```bash
 python test_sim.py
+python test_reg_2027.py
+python test_audit_fixes.py
 python test_strategy_suite.py
 python test_tier1_upgrades.py
 python test_tier2_upgrades.py
+python render/test_editorial_style.py
 python briefings/test_briefings_tools.py
 ```
 To run scalar and spatial calibration benchmarks:

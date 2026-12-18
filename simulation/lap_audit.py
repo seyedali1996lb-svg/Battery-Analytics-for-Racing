@@ -149,7 +149,11 @@ def build_openf1_lap_table(
     total_laps = int(out["LapNumber"].max()) if out["LapNumber"].notna().any() else 0
     out["TotalLaps"] = total_laps
     out["LapTimeS"] = pd.to_numeric(df.get("lap_duration"), errors="coerce")
-    out["OutLap"] = df.get("is_pit_out_lap", False).fillna(False).astype(bool)
+    out["OutLap"] = (
+        df["is_pit_out_lap"].fillna(False).astype(bool)
+        if "is_pit_out_lap" in df.columns
+        else False
+    )
 
     # Infer InLap when the driver's next lap is an OutLap (or pit_duration is recorded)
     out = out.sort_values(["Driver", "LapNumber"]).reset_index(drop=True)
@@ -193,27 +197,58 @@ def build_openf1_lap_table(
     if race_control_json:
         lap_statuses: Dict[int, str] = {}
         current_code = "1"
-        sorted_rc = sorted(
-            [m for m in race_control_json if m.get("lap_number") is not None],
-            key=lambda m: (int(m["lap_number"]), str(m.get("date", ""))),
-        )
-        rc_by_lap: Dict[int, List[str]] = {}
-        for m in sorted_rc:
-            code = _rc_message_to_status_code(m)
-            if code:
-                rc_by_lap.setdefault(int(m["lap_number"]), []).append(code)
 
+        # Build lap start timestamp lookup (when 'date_start' is present) so messages
+        # with lap_number=None (e.g. TRACK CLEAR / GREEN) still resolve to the right lap.
+        lap_start_times: List[Tuple[str, int]] = []
+        if "date_start" in df.columns and "lap_number" in df.columns:
+            valid_starts = df[["date_start", "lap_number"]].dropna()
+            for _, r in valid_starts.iterrows():
+                lap_start_times.append((str(r["date_start"]), int(r["lap_number"])))
+            lap_start_times.sort(key=lambda x: x[0])
+
+        def _resolve_rc_lap(msg: Dict[str, Any]) -> Optional[int]:
+            if msg.get("lap_number") is not None:
+                return int(msg["lap_number"])
+            msg_date = msg.get("date")
+            if msg_date and lap_start_times:
+                msg_date_str = str(msg_date)
+                matched = None
+                for start_str, l_num in lap_start_times:
+                    if start_str <= msg_date_str:
+                        matched = l_num
+                    else:
+                        break
+                if matched is not None:
+                    return matched
+            return None
+
+        resolved_rc: List[Tuple[int, str, str]] = []
+        for m in race_control_json:
+            l_no = _resolve_rc_lap(m)
+            code = _rc_message_to_status_code(m)
+            if l_no is not None and code is not None:
+                resolved_rc.append((l_no, str(m.get("date", "")), code))
+        resolved_rc.sort(key=lambda x: (x[0], x[1]))
+
+        rc_by_lap: Dict[int, List[str]] = {}
+        for l_no, _, code in resolved_rc:
+            rc_by_lap.setdefault(l_no, []).append(code)
+
+        # Only persistent neutralization states ("4"=SC, "5"=Red, "6"=VSC) carry across laps.
+        # Sector yellows ("2") and VSC-ending ("7") apply to the lap they occur on and do not
+        # permanently taint the rest of the race if a clearing message is omitted.
+        persistent_codes = {"4", "5", "6"}
         for lap_no in range(1, total_laps + 1):
             codes = rc_by_lap.get(lap_no, [])
             if not codes:
                 lap_statuses[lap_no] = current_code
             else:
-                # Track all status codes seen during this lap, updating active state
                 seen = [current_code] + codes if current_code != "1" else codes
-                # Deduplicate preserving order
                 uniq = "".join(dict.fromkeys(seen))
                 lap_statuses[lap_no] = uniq
-                current_code = codes[-1]
+                last_code = codes[-1]
+                current_code = last_code if last_code in persistent_codes else "1"
         out["TrackStatus"] = out["LapNumber"].map(lambda l: lap_statuses.get(int(l), "1") if pd.notna(l) else "")
     else:
         out["TrackStatus"] = "1"

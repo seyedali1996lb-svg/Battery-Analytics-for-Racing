@@ -5,10 +5,13 @@ live telemetry cockpit HUD, and zero missing-glyph font warnings.
 """
 
 import os
+import logging
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 import numpy as np
 from simulation.lap_sim import SimulationResult
+
+logger = logging.getLogger(__name__)
 
 
 def render_animation(
@@ -137,7 +140,8 @@ def render_animation(
         try:
             writer = animation.FFMpegWriter(fps=fps, bitrate=3000)
             ani.save(output_path, writer=writer)
-        except Exception:
+        except Exception as exc:
+            logger.warning("FFMpegWriter failed (%s); falling back to GIF via PillowWriter", exc)
             fallback = output_path.rsplit(".", 1)[0] + ".gif"
             writer = animation.PillowWriter(fps=fps)
             ani.save(fallback, writer=writer)

@@ -1,7 +1,7 @@
 """
 Aerodynamic Model for 2026 Formula 1 Active Aerodynamics:
 - Z-Mode: High downforce for cornering stability and maximum braking grip
-- X-Mode: Low drag mode for high-speed straights (~55% drag reduction)
+- X-Mode: Low drag mode for high-speed straights (~18.3% drag reduction, CdA 1.15 -> 0.94 m²)
 """
 
 from enum import Enum

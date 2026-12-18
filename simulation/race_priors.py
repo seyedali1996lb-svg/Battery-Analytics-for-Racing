@@ -13,8 +13,11 @@ Provides:
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 import os
 from typing import Any, Dict, Optional
+
+logger = logging.getLogger(__name__)
 import numpy as np
 import pandas as pd
 
@@ -357,5 +360,6 @@ def load_fastf1_race_laps(
             "non_green": non_green.astype(bool),
             "is_clean": is_clean.astype(bool),
         })
-    except Exception:
+    except Exception as exc:
+        logger.warning("FastF1 lap-table fetch failed for %s %s: %s", gp_name, year, exc)
         return None

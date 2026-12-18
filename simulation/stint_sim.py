@@ -180,6 +180,9 @@ class StintSimulator:
         Simulates a continuous multi-lap Grand Prix stint with fuel burn-off,
         empirical quadratic tire wear, AR(1) noise, and rear BBW regen thermal coupling.
         """
+        if num_laps <= 0:
+            raise ValueError(f"num_laps must be >= 1, got {num_laps}")
+
         rng = np.random.default_rng(random_seed)
 
         compound = resolve_compound_params(
@@ -189,16 +192,19 @@ class StintSimulator:
             deg_scale=deg_scale,
             use_empirical_beta=use_empirical_beta,
         )
+        reg_spec = getattr(self.lap_sim.vehicle, "reg_spec", None)
+        pack_cap_mj = reg_spec.es_usable_capacity_mj if reg_spec is not None else 4.0
+
         current_fuel = starting_fuel_kg
         current_battery_temp = initial_battery_temp_c
-        current_battery_energy = 4.0
+        current_battery_energy = pack_cap_mj
         base_car_mass = 768.0
 
         # Baseline single flying lap to establish track mechanical reference (empty fuel mass)
         base_res = self.lap_sim.run_simulation(
             circuit,
             strategy_mode=strategy_mode,
-            initial_battery_energy_mj=4.0,
+            initial_battery_energy_mj=pack_cap_mj,
             initial_battery_temp_c=45.0,
             vehicle_mass_kg=base_car_mass,
         )
@@ -249,9 +255,14 @@ class StintSimulator:
                 net_lap_time = lap_res.lap_time_s + tire_delta + ar1_noise
                 lap_top_speed = lap_res.top_speed_kmh
 
-                # Carry over battery energy and thermal state to next lap
-                current_battery_energy = max(0.0, min(4.0, lap_res.final_battery_energy_mj))
-                current_battery_temp = min(76.5, max(lap_res.final_battery_temp_c, current_battery_temp + 0.15))
+                # Carry over battery energy and core thermal state to next lap
+                current_battery_energy = max(0.0, min(pack_cap_mj, lap_res.final_battery_energy_mj))
+                next_core_temp = (
+                    lap_res.final_core_temp_c
+                    if lap_res.final_core_temp_c is not None
+                    else lap_res.final_battery_temp_c
+                )
+                current_battery_temp = min(76.5, max(next_core_temp, current_battery_temp + 0.15))
                 current_fuel = max(0.0, current_fuel - fuel_burn_per_lap_kg)
                 total_time += net_lap_time
 

@@ -1,16 +1,14 @@
 """
-High-Authority Technical Engineering Publication & LinkedIn Carousel Generator.
-Engineered specifically for Battery Engineers, Powertrain Architects, and Energy Leaders.
-Zero casual cliches or YouTube drama. Rigorous SI units, systems engineering vocabulary,
-electrochemical feedback loops, and real-world industrial parallels (eVTOL, Hypercars, BESS).
+High-Authority Technical Engineering Publication & LinkedIn Post Generator.
+Parameterizes prose dynamically from simulation outputs and session provenance,
+adhering strictly to AGENTS.md voice, plain-text, and <=4-hashtag standards.
 """
 
 import os
-from typing import Optional, List, Dict
 from tracks.calendar import load_circuit
-from simulation.driver_battle import simulate_driver_battle, DriverBattleResult
+from simulation.driver_battle import simulate_driver_battle
 from simulation.session_data import get_session_context, SessionType
-from physics.teams import TacticalStyle
+from physics.constants import ES_INTERNAL_RESISTANCE, get_regulation_spec
 
 
 def generate_linkedin_post(
@@ -19,59 +17,55 @@ def generate_linkedin_post(
     driver_b_id: str = "hamilton",
     session_type: SessionType = SessionType.FP1,
     output_dir: str = "briefings",
+    reg_year: int = 2026,
 ) -> str:
-    """Generates a high-authority engineering publication and carousel outline."""
+    """Generates a circuit-specific LinkedIn engineering post from live simulation outputs."""
     circuit = load_circuit(circuit_key)
-    session_ctx = get_session_context(circuit_key, session_type=session_type, fetch_live=True)
-    battle = simulate_driver_battle(circuit, driver_a_id, driver_b_id)
+    session_ctx = get_session_context(circuit_key, session_type=session_type, fetch_live=False)
+    battle = simulate_driver_battle(circuit, driver_a_id, driver_b_id, reg_year=reg_year)
+    reg_spec = get_regulation_spec(reg_year)
 
     da = battle.driver_a
     db = battle.driver_b
-    ta = battle.team_a
-    tb = battle.team_b
+    sim_a = battle.sim_a
+    sim_b = battle.sim_b
 
-    lap_a = battle.sim_a.lap_time_s
-    lap_b = battle.sim_b.lap_time_s
-    delta_s = lap_a - lap_b
-    v_top_a = battle.sim_a.top_speed_kmh
-    v_top_b = battle.sim_b.top_speed_kmh
-    starve_m_a = battle.starvation_meter_a or 2190.0
+    lap_a = sim_a.lap_time_s
+    lap_b = sim_b.lap_time_s
+    v_top_a = sim_a.top_speed_kmh
+    v_top_b = sim_b.top_speed_kmh
+    e_dep = sim_a.total_energy_deployed_mj
+    e_harv = sim_a.total_energy_harvested_mj
+    net_deficit = max(0.0, e_dep - e_harv)
+    starve_m_a = battle.starvation_meter_a
+    starve_str = f"around meter {int(starve_m_a)}" if starve_m_a is not None else "under heavy full-throttle load"
 
-    if session_type == SessionType.QUALI:
-        sess_lead = f"In Qualifying for the 2026 Las Vegas Grand Prix, Kimi Antonelli clocked provisional pole with a {session_ctx.reference_real_lap_time_s or 93.893:.3f}s lap for Mercedes"
-        bench_desc = f"In Qualifying, Kimi Antonelli (Mercedes) took provisional pole at {session_ctx.reference_real_lap_time_s or 93.893:.3f}s"
-    elif session_type == SessionType.RACE:
-        sess_lead = "During the 2026 Las Vegas Grand Prix, Max Verstappen took the win ahead of Lando Norris and Oscar Piastri, while Kimi Antonelli suffered late-race battery starvation after an energy recovery issue into Turn 14"
-        bench_desc = f"In the Grand Prix, Max Verstappen (Red Bull) won with Liam Lawson setting fastest lap at {session_ctx.reference_real_lap_time_s or 95.591:.3f}s"
-    else:
-        sess_lead = f"In Free Practice for the Las Vegas Grand Prix"
-        bench_desc = f"During {session_ctx.session_name}, {session_ctx.reference_driver_name or 'Max Verstappen'} set a baseline of {session_ctx.reference_real_lap_time_s or 96.038:.3f}s"
+    length_km = circuit.total_length_m / 1000.0
+    r_int_mohm = ES_INTERNAL_RESISTANCE * 1000.0
+    ice_kw = reg_spec.ice_max_power_kw
+    mguk_kw = reg_spec.mguk_max_deploy_kw
+    pack_mj = reg_spec.es_usable_capacity_mj
+    combined_kw = ice_kw + mguk_kw
 
-    post_content = f"""Running cars down the 1.9 km Las Vegas Strip at 320 km/h exposes the fundamental electrical deficit of Formula 1's 2026 powertrain regulations.
+    ref_note = ""
+    if session_ctx.reference_real_lap_time_s is not None:
+        ref_note = f" Reference session benchmark: {session_ctx.reference_real_lap_time_s:.3f} s."
 
-{sess_lead}. Under the FIA 2026 rulebook, MGU-K electrical power jumps to 350 kW, but the usable battery allowance remains locked at 4.0 MJ per lap.
+    post_content = f"""Running cars around the {length_km:.2f} km {circuit.name} layout at {v_top_a:.1f} km/h exposes the electrical energy budget of the {reg_year} FIA Power Unit rules.
 
-I modeled this scenario in my forward-Euler vehicle dynamics simulation using verified session conditions ({session_ctx.provenance_source}).
+Under this regulation spec, MGU-K output is capped at {mguk_kw:.0f} kW alongside {ice_kw:.0f} kW of ICE power ({combined_kw:.0f} kW combined), while the usable battery window sits at {pack_mj:.1f} MJ per lap.{ref_note}
 
-Down the Strip, cars spend nearly 18 seconds at full throttle. Across the full 6.2 km layout, the chassis demands ~17.7 MJ of electrical deployment, but kinetic recovery provides only ~2.25 MJ across the two major braking zones (Turn 14 and Turn 1). That leaves an operational deficit greater than 15 MJ per lap.
+I reconstructed a head-to-head comparison between {da.name} and {db.name} from first principles using my forward longitudinal lap simulator ({session_ctx.provenance_source}).
 
-The numbers illustrate the constraint:
-- 350 kW MGU-K output draws ~368 kW from the DC link at 95% inverter and motor efficiency.
-- At continuous full deployment, 4.0 MJ drains in exactly 11.4 seconds (4.0 MJ / 350 kW).
-- Even with the mandatory FIA Article 5.4.8 taper derating boost from 350 kW at 290 km/h to 0 kW at 355 km/h, an aggressive deployment completely empties the buffer around meter {int(starve_m_a)} on the straight.
-- When electrical boost cuts out, vehicle output drops from 750 kW to the 400 kW combustion baseline. Aerodynamic drag at 300+ km/h abruptly stalls acceleration mid-straight.
+Across one lap of {circuit.name}, {da.name}'s car deploys {e_dep:.2f} MJ of electrical energy against {e_harv:.2f} MJ of kinetic recovery, leaving a net deficit of {net_deficit:.2f} MJ per lap that must be managed through clipping or downcharging.
 
-On the battery electrochemistry side, pulling 368 kW from an 800V nominal pack draws ~460 A. On a 4.5 Ah cell string, that is a ~102 C pulse. Hot pack resistance (~20 mOhm) produces 4.2 kW of internal Joule heating alongside ~7 kW of Silicon Carbide (SiC) inverter dissipation. 
+Even with FIA Article 5.4.8 tapering boost linearly from {mguk_kw:.0f} kW at 290 km/h to 0 kW at 355 km/h, aggressive deployment drains the {pack_mj:.1f} MJ buffer {starve_str}. Once the pack empties, propulsive output drops to the {ice_kw:.0f} kW combustion baseline and drag stalls straightaway acceleration.
 
-Braking recovery faces an even harder electrochemical boundary: attempting to harvest 350 kW in 2.1 s drives graphite anode overpotential negative, creating metallic lithium plating risk if charging currents exceed the electrochemical limit.
+On the cell side, pulling peak power across a 216s 800 V pack with {r_int_mohm:.1f} mOhm internal resistance drives {sim_a.peak_c_rate:.0f} C pulses and {sim_a.peak_joule_heat_loss_kw:.2f} kW of peak Joule heating. My model projects {lap_a:.2f} s ({v_top_a:.1f} km/h) for {da.name} versus {lap_b:.2f} s ({v_top_b:.1f} km/h) for {db.name}.
 
-My simulation projects a lap time of {lap_a:.2f}s for {da.name} versus {lap_b:.2f}s for {db.name}. Calibrating a tactical clipping strategy saves over 0.9 s per lap simply by withholding deployment at high speed and deploying out of slow corners where kinetic sensitivity is highest.
+Forward dynamics simulation output, not constructor telemetry.
 
-If an energy management strategy fails to protect corner-exit propulsion, normal straightaway racecraft will starve the car.
-
-(Reconstruction from first principles forward lap simulation; not private constructor telemetry)
-
-#Formula1 #LasVegasGP #F12026 #MotorsportEngineering #BatteryTech #VehicleDynamics #Electrochemistry
+#Formula1 #F1{reg_year} #Powertrain #BatteryTech
 """
 
     os.makedirs(output_dir, exist_ok=True)

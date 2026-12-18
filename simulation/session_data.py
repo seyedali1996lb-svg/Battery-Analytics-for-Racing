@@ -12,11 +12,14 @@ Ensures complete provenance and transparency:
 
 import os
 import json
+import logging
 import math
 import urllib.request
 from enum import Enum
 from dataclasses import dataclass, asdict, field
 from typing import Optional, Dict, Any, List
+
+logger = logging.getLogger(__name__)
 
 
 class SessionType(str, Enum):
@@ -128,8 +131,8 @@ def resolve_2026_meeting_key(circuit_key: str) -> Optional[int]:
                 name = m.get("meeting_name", "").lower().replace("-", "").replace(" ", "")
                 if clean in short or clean in loc or clean in name:
                     return int(m["meeting_key"])
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("OpenF1 meeting lookup failed for '%s': %s", circuit_key, exc)
     return None
 
 # Empirical Session Defaults (Used if offline or for future rounds)
@@ -289,8 +292,8 @@ def fetch_openf1_session_weather(meeting_key: int, session_type: SessionType) ->
                         name = d.get("full_name") or d.get("broadcast_name") or f"Driver #{num}"
                         team = d.get("team_name")
                         driver_catalog[int(num)] = f"{name} ({team})" if team else name
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to read session cache '%s': %s", cache_file, exc)
 
         # Fetch fastest lap & speed trap benchmark for reference across the session
         laps_url = f"https://api.openf1.org/v1/laps?session_key={session_key}"
@@ -319,8 +322,8 @@ def fetch_openf1_session_weather(meeting_key: int, session_type: SessionType) ->
                 speeds = [float(l["st_speed"]) for l in laps if l.get("st_speed") is not None]
                 if speeds:
                     top_speed_kmh = max(speeds)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to read session cache '%s': %s", cache_file, exc)
 
         # Fetch tire compound from /v1/stints for fastest driver when available
         if fastest_driver_num is not None:
@@ -355,16 +358,16 @@ def fetch_openf1_session_weather(meeting_key: int, session_type: SessionType) ->
             except Exception:
                 pass
 
-            if not fastest_lap:
-                fastest_lap = 95.591  # Liam Lawson official race fastest lap
+        if not sample:
+            return None
 
         return {
             "session_key": session_key,
             "session_name": resolved_session_name,
-            "air_temp_c": float(sample.get("air_temperature", 12.3)),
-            "track_temp_c": float(sample.get("track_temperature", 14.2)),
-            "pressure_mbar": float(sample.get("pressure", 944.9)),
-            "humidity_pct": float(sample.get("humidity", 32.1)),
+            "air_temp_c": float(sample["air_temperature"]) if sample.get("air_temperature") is not None else 22.0,
+            "track_temp_c": float(sample["track_temperature"]) if sample.get("track_temperature") is not None else 32.0,
+            "pressure_mbar": float(sample["pressure"]) if sample.get("pressure") is not None else 1013.25,
+            "humidity_pct": float(sample["humidity"]) if sample.get("humidity") is not None else 45.0,
             "fastest_lap_s": fastest_lap,
             "top_speed_kmh": top_speed_kmh,
             "driver_name": driver_name,
@@ -372,7 +375,8 @@ def fetch_openf1_session_weather(meeting_key: int, session_type: SessionType) ->
             "race_winner": race_winner,
             "podium": podium,
         }
-    except Exception:
+    except Exception as exc:
+        logger.warning("OpenF1 session weather/telemetry fetch failed (session=%s): %s", session_key, exc)
         return None
 
 
@@ -419,7 +423,8 @@ def fetch_openf1_audited_laps(
             location=location,
         )
         return flag_laps(raw_df)
-    except Exception:
+    except Exception as exc:
+        logger.warning("OpenF1 audited-laps fetch failed (session=%s): %s", session_key, exc)
         return None
 
 
@@ -481,8 +486,8 @@ def resolve_jolpica_round(circuit_key: str, season: int = 2026) -> Optional[int]
             ]).lower()
             if any(tok in haystack for tok in tokens):
                 return int(r["round"])
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Jolpica round lookup failed for '%s' (%s): %s", circuit_key, season, exc)
     return CIRCUIT_METADATA.get(circuit_key, {}).get("round")
 
 
@@ -541,7 +546,8 @@ def fetch_jolpica_session_data(round_num: int, session_type: SessionType, season
         if fastest_lap is None:
             return None
         return {"fastest_lap_s": fastest_lap, "driver_name": driver_name}
-    except Exception:
+    except Exception as exc:
+        logger.warning("Jolpica session fetch failed (round=%s, season=%s): %s", round_num, season, exc)
         return None
 
 
@@ -570,7 +576,8 @@ def fetch_open_meteo_weather(lat: float, lon: float) -> Optional[Dict[str, Any]]
             "pressure_mbar": float(pressure),
             "humidity_pct": float(humidity if humidity is not None else 40.0),
         }
-    except Exception:
+    except Exception as exc:
+        logger.warning("Open-Meteo weather fetch failed (lat=%s, lon=%s): %s", lat, lon, exc)
         return None
 
 
@@ -639,8 +646,8 @@ def get_session_context(
                         reference_top_speed_kmh=cached_data.get("reference_top_speed_kmh"),
                         providers_used=cached_data.get("providers_used", []),
                     )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to read session cache '%s': %s", cache_file, exc)
 
     providers_used: List[str] = []
     live_openf1 = None
@@ -707,15 +714,15 @@ def get_session_context(
         ref_lap = live_jolpica.get("fastest_lap_s")
         ref_driver = live_jolpica.get("driver_name") or ref_driver
 
-    is_live = len(providers_used) > 0
-    if is_live:
+    has_session_telemetry = bool(live_openf1 or live_jolpica)
+    is_live = has_session_telemetry
+    if has_session_telemetry:
         provenance = f"{' + '.join(providers_used)} + FIA 2026 Forward Dynamics Simulation"
+    elif live_meteo:
+        provenance = "Open-Meteo (Current Weather Only) + FIA 2026 Forward Dynamics Simulation"
     else:
         providers_used = ["Empirical-Baseline"]
         provenance = f"Calibrated FIA 2026 Forward Dynamics Simulation (Empirical {key.title()} 2026 Session Baseline)"
-
-    if not ref_driver and ref_lap:
-        ref_driver = "George Russell (Mercedes) [Pole Position]" if session_type in (SessionType.QUALI, SessionType.SPRINT_QUALI) else "Max Verstappen (Red Bull)"
 
     ctx = SessionContext(
         circuit_key=key,
@@ -742,7 +749,7 @@ def get_session_context(
     try:
         with open(cache_file, "w", encoding="utf-8") as f:
             json.dump(ctx.to_dict(), f, indent=2)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Failed to write session cache '%s': %s", cache_file, exc)
 
     return ctx

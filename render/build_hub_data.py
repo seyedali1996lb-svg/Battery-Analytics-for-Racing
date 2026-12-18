@@ -162,7 +162,7 @@ def simulate_circuit_worker(args):
             "headline": ev.headline.replace("🔴", "").replace("⚡", "").strip(),
             "description": ev.description,
             "speed_kmh": round(ev.speed_kmh, 1),
-            "delta_speed_kmh": round(ev.delta_speed_kmh, 1) if ev.delta_speed_kmh is not None else -36.0,
+            "delta_speed_kmh": round(ev.delta_speed_kmh, 1) if ev.delta_speed_kmh is not None else None,
             "power_kw": round(ev.power_kw, 1) if ev.power_kw is not None else 0.0,
         })
 
@@ -256,9 +256,9 @@ def simulate_circuit_worker(args):
 
     # 3. Bayesian Quadratic Tire Degradation & Stint Simulator
     stint_sim = StintSimulator(sim)
-    st_soft = stint_sim.run_stint(circuit, num_laps=15, compound_name="SOFT")
-    st_med = stint_sim.run_stint(circuit, num_laps=20, compound_name="MEDIUM")
-    st_hard = stint_sim.run_stint(circuit, num_laps=25, compound_name="HARD")
+    st_soft = stint_sim.run_stint(circuit, num_laps=15, compound_name="SOFT", circuit_key=key)
+    st_med = stint_sim.run_stint(circuit, num_laps=20, compound_name="MEDIUM", circuit_key=key)
+    st_hard = stint_sim.run_stint(circuit, num_laps=25, compound_name="HARD", circuit_key=key)
 
     tire_stint_data = {
         "SOFT": {
@@ -281,6 +281,7 @@ def simulate_circuit_worker(args):
         },
     }
 
+    starvation_events = [ev for ev in events_data if ev["event_type"] == "ELECTRICAL_STARVATION"]
     circuit_data = {
         "round": round_no,
         "key": key,
@@ -297,7 +298,7 @@ def simulate_circuit_worker(args):
         "lap_time_2024": round(res_2024.lap_time_s, 3),
         "lap_time_opt": round(res_opt.lap_time_s, 3),
         "energy_deficit_mj": round(res_base.total_energy_deployed_mj - res_base.total_energy_harvested_mj, 2),
-        "starvation_meter": events_data[0]["meter"] if events_data else None,
+        "starvation_meter": starvation_events[0]["meter"] if starvation_events else None,
         # Point data
         "distance": df_n["distance_m"].round(1).tolist(),
         "time_base": df_b["time_s"].round(3).tolist(),

@@ -9,10 +9,10 @@ Welcome to the technical documentation suite for the **F1 2026 Battery & Energy 
 ### 1. [FIA 2026 Regulation Specification](file:///d:/Work/Ideas/Battery%20Racing/docs/REGULATION_SPECIFICATION.md)
 Detailed engineering breakdown of the official FIA 2026 Power Unit and active aerodynamics regulations:
 - **Article 5.4.1:** $4.0\text{ MJ}$ usable Energy Store buffer constraint & the 11.4s boost limit.
-- **Article 5.4.8:** Speed-dependent power derating curve ($P_{\text{max}} = 1800 - 5v$).
-- **Article 5.4.9:** Manual Override Mode (MOM) push-to-pass overtaking envelope.
-- **Fuel Flow Energy Limits:** $3{,}000\text{ MJ/h}$ gross chemical rate vs. 400 kW combustion baseline.
-- **Active Aerodynamics:** Synchronized dual-state Z-Mode (cornering) vs. X-Mode (55% drag reduction).
+- **Article 5.4.8:** Speed-dependent power derating curve ($P_{\text{max}} = 350 \times \frac{355 - v}{65}\text{ kW}$, $290$–$355\text{ km/h}$).
+- **Article 5.4.9:** Manual Override Mode (MOM) push-to-pass overtaking envelope ($350\text{ kW}$ up to $337\text{ km/h}$).
+- **Fuel Flow Energy Limits:** $3{,}000\text{ MJ/h}$ gross chemical rate vs. $400\text{ kW}$ combustion baseline (`--reg-year 2027`: $420\text{ kW}$ ICE, $300\text{ kW}$ standard / $350\text{ kW}$ overtake MGU-K, $375\text{ kW}$ regen, $4.5\text{ MJ}$ buffer).
+- **Active Aerodynamics:** Synchronized dual-state Z-Mode (cornering, $C_d A = 1.15\text{ m}^2$) vs. X-Mode (~18.3% drag reduction, $C_d A = 0.94\text{ m}^2$).
 
 ### 2. [Physics & Optimal Control Engine](file:///d:/Work/Ideas/Battery%20Racing/docs/PHYSICS_ENGINE.md)
 Mathematical derivations, constitutive equations, and numerical solvers:
@@ -47,6 +47,7 @@ The authoritative engineering standard for writing human-authentic technical pos
 - Surface-level lexical and punctuation blacklists (banned buzzwords, em-dash caps, zero emojis).
 - Deep-level structural blacklists (banning observational hooks, symmetrical numbered lists, restatement pivots, and polite polling questions).
 - Technical grounding playbook and before/after case study (including Abu Dhabi 2026 single-thesis and light-mode editorial graphic standards).
+- **Editorial Graphics & Season Audits:** Shared light-mode editorial plotting module (`render/editorial_style.py`) with visual provenance encoding, energy-conservation waterfalls, break-even sensitivity curves, and the 24-circuit Energy Trap Index (`render/season_2026_energy_index.py`).
 - Automated enforcement via `briefings/lint_briefing.py` (pre-flight scorer) and `briefings/briefings_db.py` (SQLite briefings & simulation runs tracker).
 
 ---

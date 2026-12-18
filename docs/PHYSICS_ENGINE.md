@@ -36,8 +36,8 @@ $$F_{\text{downforce}} = \frac{1}{2} \rho(h) \cdot (C_L A)_{\text{mode}} \cdot v
 
 #### Mode Switching:
 $$(C_d A, C_L A) = \begin{cases}
-(0.52\text{ m}^2, 1.12\text{ m}^2) & \text{in X-Mode (Straightaways, } v > 180\text{ km/h}) \\
-(1.15\text{ m}^2, 3.20\text{ m}^2) & \text{in Z-Mode (Cornering, } v \le 180\text{ km/h})
+(0.94\text{ m}^2, 1.10\text{ m}^2) & \text{in X-Mode (Straightaways, } v > 180\text{ km/h}) \\
+(1.15\text{ m}^2, 3.60\text{ m}^2) & \text{in Z-Mode (Cornering, } v \le 180\text{ km/h})
 \end{cases}$$
 
 ---

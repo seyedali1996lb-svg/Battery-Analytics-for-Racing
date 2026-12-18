@@ -37,20 +37,20 @@ $$\Delta E_{\text{ES, usable}} \le 4.0\text{ Megajoules per lap} \quad (\approx 
 ---
 
 ### 3.2 Article 5.4.8: Speed-Dependent Power Derating Curve (Speed Taper)
-To limit straightaway terminal velocities and control kinetic energy accumulation before heavy braking zones, the FIA mandates an automatic, monotonic derating of MGU-K propulsive power above $290\text{ km/h}$:
+To limit straightaway terminal velocities and control kinetic energy accumulation before heavy braking zones, the FIA mandates an automatic, monotonic derating of MGU-K propulsive power above $290\text{ km/h}$ (note: published sources vary slightly between $345\text{ km/h}$ and $355\text{ km/h}$ for the zero-cutoff; the simulator implements $355\text{ km/h}$):
 
 $$P_{\text{MGU-K, max}}(v) = \begin{cases}
 350.0\text{ kW} & \text{if } v \le 290.0\text{ km/h} \quad (80.56\text{ m/s}) \\
-1800.0 - 5.0 \cdot v_{\text{km/h}} & \text{if } 290.0 < v \le 345.0\text{ km/h} \\
-0.0\text{ kW} & \text{if } v > 345.0\text{ km/h} \quad (95.83\text{ m/s})
+350.0 \cdot \frac{355.0 - v_{\text{km/h}}}{65.0} & \text{if } 290.0 < v < 355.0\text{ km/h} \\
+0.0\text{ kW} & \text{if } v \ge 355.0\text{ km/h} \quad (98.61\text{ m/s})
 \end{cases}$$
 
 #### Key Derating Checkpoints:
-- At $290\text{ km/h}$ ($80.6\text{ m/s}$): $P = 1800 - 5(290) = \mathbf{350\text{ kW}}$ (100% boost)
-- At $300\text{ km/h}$ ($83.3\text{ m/s}$): $P = 1800 - 5(300) = \mathbf{300\text{ kW}}$ (85.7% boost)
-- At $320\text{ km/h}$ ($88.9\text{ m/s}$): $P = 1800 - 5(320) = \mathbf{200\text{ kW}}$ (57.1% boost)
-- At $340\text{ km/h}$ ($94.4\text{ m/s}$): $P = 1800 - 5(340) = \mathbf{100\text{ kW}}$ (28.6% boost)
-- At $345\text{ km/h}$ ($95.8\text{ m/s}$): $P = 1800 - 5(345) = \mathbf{0\text{ kW}}$ (MGU-K cutoff)
+- At $290\text{ km/h}$ ($80.6\text{ m/s}$): $\mathbf{350.0\text{ kW}}$ (100% boost)
+- At $300\text{ km/h}$ ($83.3\text{ m/s}$): $\mathbf{296.2\text{ kW}}$ (84.6% boost)
+- At $322.5\text{ km/h}$ ($89.6\text{ m/s}$): $\mathbf{175.0\text{ kW}}$ (50.0% boost)
+- At $340\text{ km/h}$ ($94.4\text{ m/s}$): $\mathbf{80.8\text{ kW}}$ (23.1% boost)
+- At $355\text{ km/h}$ ($98.6\text{ m/s}$): $\mathbf{0.0\text{ kW}}$ (MGU-K cutoff)
 
 ---
 
@@ -74,16 +74,26 @@ Instead of classic DRS wing flap rotation, 2026 regulations prescribe active fro
 
 #### Z-Mode (Cornering / High Downforce):
 - Activated below $180\text{ km/h}$ and in all cornering zones.
-- Coefficient of Drag Area: $C_d A \approx 1.15\text{ m}^2$
-- Coefficient of Lift Area: $C_L A \approx 3.20\text{ m}^2$
+- Coefficient of Drag Area: $C_d A = 1.15\text{ m}^2$
+- Coefficient of Lift Area: $C_L A = 3.60\text{ m}^2$
 - Maximum lateral cornering grip: up to $4.5g\text{ to }5.2g$.
 
 #### X-Mode (Straightaways / Low Drag):
 - Activated automatically on straightaways when steering angle is centered and velocity exceeds $180\text{ km/h}$.
-- Aerodynamic drag is reduced by **$\approx 55\%$**:
-  $$C_d A_{\text{X-Mode}} = 0.52\text{ m}^2 \quad (\approx 45\%\text{ of baseline drag})$$
-- Downforce is reduced by $\approx 65\%$, minimizing rolling resistance and aerodynamic drag power loss:
+- Aerodynamic drag is reduced by **$\approx 18.3\%$** (calibrated to $320\text{–}340\text{ km/h}$ terminal speeds):
+  $$C_d A_{\text{X-Mode}} = 0.94\text{ m}^2$$
+- Downforce is reduced ($C_L A = 1.10\text{ m}^2$), minimizing aerodynamic drag power loss:
   $$P_{\text{drag}} = \frac{1}{2} \rho C_d A v^3$$
+
+---
+
+### 3.5 FIA 2027 Power Unit Package (`--reg-year 2027`)
+To ease qualifying energy starvation and shift the nominal ICE/MGU-K power split from ~53/47 toward **58/42**, the simulator supports the agreed 2027 Power Unit regulation preset via `get_regulation_spec(2027)` / `--reg-year 2027`:
+- **ICE Max Power:** $420\text{ kW}$ ($+5\%$ fuel energy flow limit to $3{,}150\text{ MJ/h}$).
+- **Standard MGU-K Deployment:** $300\text{ kW}$ (tapering linearly from $290$ to $355\text{ km/h}$).
+- **Overtake Mode / Peak MGU-K:** Retains $350\text{ kW}$ up to $337\text{ km/h}$.
+- **Max Braking Harvest:** Increased from $350\text{ kW}$ to $375\text{ kW}$.
+- **Energy Store Usable Window:** Expanded from $4.0\text{ MJ}$ to $4.5\text{ MJ}$.
 
 ---
 

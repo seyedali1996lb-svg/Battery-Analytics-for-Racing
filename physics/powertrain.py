@@ -12,6 +12,7 @@ import math
 from dataclasses import dataclass
 from typing import Tuple
 from .constants import (
+    ES_USABLE_CAPACITY_MJ,
     ICE_MAX_POWER_KW,
     ICE_MAX_POWER_W,
     MGUK_MAX_POWER_KW,
@@ -60,9 +61,15 @@ class FIA2026PowerUnit:
         mguk_max_kw: float = MGUK_MAX_POWER_KW,
         enable_speed_taper: bool = True,
         mguk_regen_efficiency: float = MGUK_EFFICIENCY_REGEN,
+        mguk_overtake_kw: float = None,
+        mguk_max_regen_kw: float = MGUK_MAX_REGEN_KW,
+        es_usable_capacity_mj: float = ES_USABLE_CAPACITY_MJ,
     ):
         self.ice_max_kw = ice_max_kw
         self.mguk_max_kw = mguk_max_kw
+        self.mguk_overtake_kw = mguk_max_kw if mguk_overtake_kw is None else mguk_overtake_kw
+        self.mguk_max_regen_kw = mguk_max_regen_kw
+        self.es_usable_capacity_mj = es_usable_capacity_mj
         self.enable_speed_taper = enable_speed_taper
         self.mguk_regen_efficiency = mguk_regen_efficiency
         self.wheel_radius_m = 0.360
@@ -83,14 +90,15 @@ class FIA2026PowerUnit:
             speed_kmh = 0.0
 
         if not self.enable_speed_taper:
-            return self.mguk_max_kw, False
+            return (self.mguk_overtake_kw if manual_override else self.mguk_max_kw), False
 
         if manual_override:
+            peak_kw = self.mguk_overtake_kw
             if speed_kmh <= OVERRIDE_START_SPEED_KMH:
-                return self.mguk_max_kw, False
+                return peak_kw, False
             elif speed_kmh < OVERRIDE_CUTOFF_SPEED_KMH:
                 fraction = (OVERRIDE_CUTOFF_SPEED_KMH - speed_kmh) / (OVERRIDE_CUTOFF_SPEED_KMH - OVERRIDE_START_SPEED_KMH)
-                return max(0.0, min(self.mguk_max_kw, self.mguk_max_kw * fraction)), True
+                return max(0.0, min(peak_kw, peak_kw * fraction)), True
             else:
                 return 0.0, True
 
@@ -131,7 +139,7 @@ class FIA2026PowerUnit:
             mguk_kw = target_mguk_kw
             electrical_draw_kw = mguk_kw / MGUK_EFFICIENCY_BOOST
             total_power_kw = (ice_kw + mguk_kw) * DRIVELINE_EFFICIENCY
-        elif enable_downcharging and throttle > 0.85 and speed_kmh > 240.0 and battery_energy_mj < 3.8:
+        elif enable_downcharging and throttle > 0.85 and speed_kmh > 240.0 and battery_energy_mj < 0.95 * self.es_usable_capacity_mj:
             # Straightaway ICE Downcharging: boost has ended or clipped, ICE charges battery at high speed
             harvest_power_kw = min(downcharge_rate_kw, self.ice_max_kw * 0.35)
             net_propulsive_ice_kw = ice_kw - harvest_power_kw
@@ -177,7 +185,7 @@ class FIA2026PowerUnit:
         energy_headroom_mj = max(0.0, battery_capacity_mj - battery_energy_mj)
         has_battery_room = energy_headroom_mj > 0.001
 
-        max_mechanical_regen_kw = (MGUK_MAX_REGEN_KW / MGUK_EFFICIENCY_REGEN) if has_battery_room else 0.0
+        max_mechanical_regen_kw = (self.mguk_max_regen_kw / self.mguk_regen_efficiency) if has_battery_room else 0.0
         
         # Target total braking distribution across front and rear axles
         f_target_front = braking_force_n * (target_total_bbias_pct / 100.0)
@@ -189,7 +197,7 @@ class FIA2026PowerUnit:
         f_rear_regen = min(f_target_rear, f_regen_demand)
 
         regen_mech_kw = (f_rear_regen * speed_safe) / 1000.0
-        regen_elec_kw = regen_mech_kw * MGUK_EFFICIENCY_REGEN
+        regen_elec_kw = regen_mech_kw * self.mguk_regen_efficiency
         rear_regen_torque_nm = f_rear_regen * self.wheel_radius_m
 
         # Hydraulic compensation

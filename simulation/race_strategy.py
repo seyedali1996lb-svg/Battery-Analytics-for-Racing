@@ -267,14 +267,21 @@ def sweep_soft_advantage(
     advantages: Sequence[float],
     medium_ratio: float = 0.5,
     used: Optional[Counter] = None,
+    assumptions: Optional[StrategyAssumptions] = None,
+    quadratic_gamma: Optional[Dict[str, float]] = None,
 ) -> pd.DataFrame:
     """Re-rank on the SAME draws across fixed fresh-soft pace advantages."""
     n_draws = deg.shape[0]
+    if assumptions is None:
+        assumptions = StrategyAssumptions()
     has_soft = np.array([any(c == "SOFT" for c, _ in st) for st in strategies])
     rows = []
     for adv in advantages:
         off = np.tile([-adv, -adv * medium_ratio, 0.0], (n_draws, 1))
-        times = simulate_strategy_times(strategies, total_laps, deg, off, pit_loss, neutral)
+        times = simulate_strategy_times(
+            strategies, total_laps, deg, off, pit_loss, neutral,
+            assumptions=assumptions, quadratic_gamma=quadratic_gamma,
+        )
         table = rank_strategies(times, strategies, used=used)
         best = table.iloc[0]
         prob = np.bincount(times.argmin(axis=0), minlength=len(strategies)) / float(n_draws)
@@ -298,11 +305,18 @@ def sweep_degradation_scale(
     neutral: NeutralizationDraw,
     scales: Sequence[float],
     used: Optional[Counter] = None,
+    assumptions: Optional[StrategyAssumptions] = None,
+    quadratic_gamma: Optional[Dict[str, float]] = None,
 ) -> pd.DataFrame:
     """Scale all degradation draws by ``k`` and re-rank on the SAME CRN draws."""
+    if assumptions is None:
+        assumptions = StrategyAssumptions()
     rows = []
     for k in scales:
-        times = simulate_strategy_times(strategies, total_laps, deg * k, offsets, pit_loss, neutral)
+        times = simulate_strategy_times(
+            strategies, total_laps, deg * k, offsets, pit_loss, neutral,
+            assumptions=assumptions, quadratic_gamma=quadratic_gamma,
+        )
         table = rank_strategies(times, strategies, used=used)
         best = table.iloc[0]
         rows.append({
@@ -324,14 +338,21 @@ def sweep_grid(
     advantages: Sequence[float],
     scales: Sequence[float],
     medium_ratio: float = 0.5,
+    assumptions: Optional[StrategyAssumptions] = None,
+    quadratic_gamma: Optional[Dict[str, float]] = None,
 ) -> pd.DataFrame:
     """2D sensitivity grid over (soft_advantage, degradation_scale) on the SAME draws."""
     n_draws = deg.shape[0]
+    if assumptions is None:
+        assumptions = StrategyAssumptions()
     rows = []
     for adv in advantages:
         off = np.tile([-adv, -adv * medium_ratio, 0.0], (n_draws, 1))
         for k in scales:
-            times = simulate_strategy_times(strategies, total_laps, deg * k, off, pit_loss, neutral)
+            times = simulate_strategy_times(
+                strategies, total_laps, deg * k, off, pit_loss, neutral,
+                assumptions=assumptions, quadratic_gamma=quadratic_gamma,
+            )
             regret = (times - times.min(axis=0, keepdims=True)).mean(axis=1)
             b = int(regret.argmin())
             rows.append({
@@ -382,5 +403,7 @@ def run_circuit_strategy_crn(
         neutral,
         advantages=[0.2, 0.4, 0.6],
         scales=[0.75, 1.0, 1.25],
+        assumptions=assumptions,
+        quadratic_gamma=quad,
     )
     return ranking, grid

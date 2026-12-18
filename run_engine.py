@@ -17,7 +17,7 @@ import argparse
 import sys
 import os
 
-from physics.constants import ES_USABLE_CAPACITY_MJ, MGUK_MAX_POWER_KW, ICE_MAX_POWER_KW
+from physics.constants import ES_USABLE_CAPACITY_MJ, MGUK_MAX_POWER_KW, ICE_MAX_POWER_KW, get_regulation_spec
 from tracks.calendar import load_circuit, list_available_tracks, TRACK_REGISTRY
 from simulation.lap_sim import LapSimulator, SimulationResult
 from simulation.energy_strategy import StrategyMode
@@ -65,7 +65,8 @@ def run_single_simulation(track_key: str, args, track_info: dict):
     print(f"│  Real F1 Ref Lap:  {ref_str:<57} │")
     print("└──────────────────────────────────────────────────────────────────────────────┘")
 
-    sim = LapSimulator()
+    reg_year = getattr(args, "reg_year", 2026)
+    sim = LapSimulator(reg_year=reg_year)
 
     # 1. Baseline
     res_base = sim.run_simulation(circuit, strategy_mode=StrategyMode.UNCONSTRAINED, session_context=session_ctx)
@@ -106,11 +107,12 @@ def run_single_simulation(track_key: str, args, track_info: dict):
     print(f"  │  {strat_label:<26}: {res_tactical.lap_time_s:6.2f}s  (+{tact_delta:4.2f}s DELTA · SAVES {time_saved:4.2f}s)    │")
     print(f"  └──────────────────────────────────────────────────────────────────────────────┘")
 
-    print(f"  ┌─ 2026 HIGH-FIDELITY THERMAL & GRAVITATIONAL METRICS ────────────────────────┐")
+    reg_spec = get_regulation_spec(reg_year)
+    print(f"  ┌─ {reg_year} HIGH-FIDELITY THERMAL & GRAVITATIONAL METRICS ────────────────────────┐")
     print(f"  │  Electrical Boost Consumed: {res_base.total_energy_deployed_mj:5.2f} MJ (Demanded by chassis)            │")
     print(f"  │  Kinetic Regen Harvested:   {res_base.total_energy_harvested_mj:5.2f} MJ (Absorbed under braking)          │")
     print(f"  │  Net Energy Deficit:       [{deficit_bar}] {deficit:5.2f} MJ / lap              │")
-    print(f"  │  First Starvation Cliff:    {starve_str:<18} (MGU-K cuts 350kW -> 0kW)       │")
+    print(f"  │  First Starvation Cliff:    {starve_str:<18} (MGU-K cuts {reg_spec.mguk_max_deploy_kw:.0f}kW -> 0kW)       │")
     print(f"  │  Peak Cell Core Temp:       {res_naive.peak_core_temp_c:5.1f} °C      (Jelly-Roll Hotspot)         │")
     print(f"  │  Max Thermal Gradient:      {res_naive.max_thermal_gradient_c:5.1f} °C      (Core vs Surface delta)      │")
     print(f"  │  Peak Cell C-Rate:          {res_naive.peak_c_rate:5.1f} C       (Thermal Shock Level)        │")
@@ -194,8 +196,9 @@ def main():
     parser.add_argument("--web", action="store_true", help="Open the Unified 24-Track F1 2026 Web Hub in browser")
     parser.add_argument("--build-hub", action="store_true", help="Rebuild master 24-circuit dataset for the Web Hub")
     parser.add_argument("--battle", nargs=2, metavar=("DRIVER_A", "DRIVER_B"), help="Simulate a head-to-head battle between two drivers (e.g. --battle verstappen hamilton)")
-    parser.add_argument("--grid", action="store_true", help="Simulate a full 20-car grid shootout for the selected circuit")
+    parser.add_argument("--grid", action="store_true", help="Simulate a full 22-car grid shootout for the selected circuit")
     parser.add_argument("--linkedin-post", action="store_true", help="Generate a narrative storytelling LinkedIn post & carousel outline")
+    parser.add_argument("--reg-year", type=int, choices=[2026, 2027], default=2026, help="FIA Power Unit regulation spec year (2026 baseline or 2027 package)")
     parser.add_argument("--outdir", default="output", help="Output directory for generated media")
 
     args = parser.parse_args()
@@ -242,7 +245,7 @@ def main():
         print(f"  CIRCUIT: {circuit.name.upper()} ({circuit.country})")
         print("=" * 78)
 
-        battle = simulate_driver_battle(circuit, da_id, db_id)
+        battle = simulate_driver_battle(circuit, da_id, db_id, reg_year=args.reg_year)
         da, db = battle.driver_a, battle.driver_b
         ta, tb = battle.team_a, battle.team_b
 
@@ -267,7 +270,7 @@ def main():
 
         if args.linkedin_post:
             from briefings.linkedin_generator import generate_linkedin_post
-            generate_linkedin_post(circuit_key, da_id, db_id)
+            generate_linkedin_post(circuit_key, da_id, db_id, reg_year=args.reg_year)
         return
 
     # Full Grid Shootout Mode
@@ -275,7 +278,7 @@ def main():
         circuit_key = resolve_circuit_key(args)
         circuit = load_circuit(circuit_key)
         from simulation.driver_battle import simulate_full_grid_shootout
-        results = simulate_full_grid_shootout(circuit)
+        results = simulate_full_grid_shootout(circuit, reg_year=args.reg_year)
 
         print("\n" + "=" * 84)
         print(f"  F1 2026 QUALIFYING & PACE GRID · {circuit.name.upper()} ({circuit.country})")
@@ -294,7 +297,7 @@ def main():
     if args.linkedin_post:
         circuit_key = resolve_circuit_key(args)
         from briefings.linkedin_generator import generate_linkedin_post
-        generate_linkedin_post(circuit_key, "verstappen", "hamilton", session_type=SessionType(args.session))
+        generate_linkedin_post(circuit_key, "verstappen", "hamilton", session_type=SessionType(args.session), reg_year=args.reg_year)
         return
 
     if args.list_tracks:
@@ -310,9 +313,10 @@ def main():
 
     os.makedirs(args.outdir, exist_ok=True)
 
+    reg_spec = get_regulation_spec(args.reg_year)
     print("\n" + "═" * 80)
-    print("   FORMULA 1 2026 BATTERY & ENERGY DYNAMICS SIMULATION ENGINE")
-    print("   FIA 2026 Regulations: 400 kW ICE + 350 kW MGU-K | 4.0 MJ Buffer | 3D Topography")
+    print(f"   FORMULA 1 {args.reg_year} BATTERY & ENERGY DYNAMICS SIMULATION ENGINE")
+    print(f"   {reg_spec.label}")
     print("═" * 80)
 
     if args.round is not None:

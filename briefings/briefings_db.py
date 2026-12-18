@@ -9,7 +9,10 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lint_briefing import lint_file
+try:
+    from briefings.lint_briefing import lint_file
+except ImportError:
+    from lint_briefing import lint_file
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "briefings.db"
 

@@ -108,33 +108,40 @@ def compute_mini_sector_dominance(
     return sectors
 
 
-def create_vehicle_for_driver(driver: DriverProfile, team: TeamProfile) -> F12026Vehicle:
+def create_vehicle_for_driver(driver: DriverProfile, team: TeamProfile, reg_year: int = 2026) -> F12026Vehicle:
     """Builds a custom F12026Vehicle configured with the team's and driver's physical attributes."""
-    veh = F12026Vehicle()
+    veh = F12026Vehicle(reg_year=reg_year)
     eff_scalar = team.ice_thermal_efficiency / 0.515
-    scaled_ice_kw = team.ice_power_kw * eff_scalar
+    # Scale team ICE baseline (400 kW nominal in 2026) proportionally to regulation ICE cap (e.g. 420 kW in 2027)
+    ice_reg_scale = veh.reg_spec.ice_max_power_kw / 400.0
+    scaled_ice_kw = team.ice_power_kw * eff_scalar * ice_reg_scale
     driver_regen_eff = min(0.98, MGUK_EFFICIENCY_REGEN + driver.regen_efficiency_bonus)
 
     veh.powertrain = FIA2026PowerUnit(
         ice_max_kw=scaled_ice_kw,
-        mguk_max_kw=350.0,
+        mguk_max_kw=veh.reg_spec.mguk_max_deploy_kw,
+        mguk_overtake_kw=veh.reg_spec.mguk_overtake_deploy_kw,
+        mguk_max_regen_kw=veh.reg_spec.mguk_max_regen_kw,
+        es_usable_capacity_mj=veh.reg_spec.es_usable_capacity_mj,
         mguk_regen_efficiency=driver_regen_eff,
     )
     veh.battery = AdvancedEnergyStoreModel(
-        usable_capacity_mj=4.0,
+        usable_capacity_mj=veh.reg_spec.es_usable_capacity_mj,
+        initial_energy_mj=veh.reg_spec.es_usable_capacity_mj,
         base_internal_resistance=team.battery_internal_resistance_mohm / 1000.0,
     )
-    # Scale active aero X-mode drag according to team's drag reduction
-    base_x_cda = veh.aero.z_cda * (1.0 - team.x_mode_drag_reduction_pct / 100.0)
-    veh.aero.x_cda = base_x_cda
+    # Scale active aero X-mode drag around calibrated AERO_X_MODE_CDA (0.94 m^2)
+    # preserving team relative aero hierarchy (+/- ~2%) without halving straight-line drag
+    aero_rel_delta = (team.x_mode_drag_reduction_pct - 54.5) / 100.0
+    veh.aero.x_cda = veh.aero.x_cda * (1.0 - aero_rel_delta)
     veh.aero.z_cla = team.cornering_downforce_cl
     return veh
 
 
-def run_driver_simulation(circuit: Circuit, driver: DriverProfile) -> Tuple[SimulationResult, TeamProfile]:
+def run_driver_simulation(circuit: Circuit, driver: DriverProfile, reg_year: int = 2026) -> Tuple[SimulationResult, TeamProfile]:
     """Runs a full forward lap simulation for a specific driver and team."""
     team = get_team_for_driver(driver)
-    veh = create_vehicle_for_driver(driver, team)
+    veh = create_vehicle_for_driver(driver, team, reg_year=reg_year)
     sim = LapSimulator(veh)
 
     # 1. Baseline unconstrained run for delta reference
@@ -169,7 +176,7 @@ def run_driver_simulation(circuit: Circuit, driver: DriverProfile) -> Tuple[Simu
     return res, team
 
 
-def simulate_driver_battle(circuit: Circuit, driver_a_id: str, driver_b_id: str) -> DriverBattleResult:
+def simulate_driver_battle(circuit: Circuit, driver_a_id: str, driver_b_id: str, reg_year: int = 2026) -> DriverBattleResult:
     """Simulates a head-to-head battle between two drivers on a specific circuit."""
     da = get_driver_by_id(driver_a_id)
     db = get_driver_by_id(driver_b_id)
@@ -179,8 +186,8 @@ def simulate_driver_battle(circuit: Circuit, driver_a_id: str, driver_b_id: str)
     if not db:
         raise ValueError(f"Driver '{driver_b_id}' not found on the 2026 grid.")
 
-    res_a, team_a = run_driver_simulation(circuit, da)
-    res_b, team_b = run_driver_simulation(circuit, db)
+    res_a, team_a = run_driver_simulation(circuit, da, reg_year=reg_year)
+    res_b, team_b = run_driver_simulation(circuit, db, reg_year=reg_year)
 
     lap_delta = res_a.lap_time_s - res_b.lap_time_s
     winner = da if lap_delta < 0 else db
@@ -270,17 +277,17 @@ def simulate_driver_battle(circuit: Circuit, driver_a_id: str, driver_b_id: str)
     )
 
 
-def simulate_full_grid_shootout(circuit: Circuit) -> List[Dict]:
-    """Simulates all 22 drivers on the 2026 grid and returns the complete qualifying & pace order."""
+def simulate_full_grid_shootout(circuit: Circuit, reg_year: int = 2026) -> List[Dict]:
+    """Simulates all 22 drivers on the grid and returns the complete qualifying & pace order."""
     from physics.teams import get_all_drivers
 
     all_drivers = get_all_drivers()
     results = []
 
-    print(f"\n[Grid Shootout] Simulating 20-car field at {circuit.name}...")
+    print(f"\n[Grid Shootout] Simulating {len(all_drivers)}-car field at {circuit.name} ({reg_year} spec)...")
     for d in all_drivers:
         team = get_team_for_driver(d)
-        res, _ = run_driver_simulation(circuit, d)
+        res, _ = run_driver_simulation(circuit, d, reg_year=reg_year)
 
         starve_meter = None
         for ev in res.events:

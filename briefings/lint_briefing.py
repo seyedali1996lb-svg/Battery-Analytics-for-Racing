@@ -98,15 +98,15 @@ def lint_text(text: str, path: str = "<string>", max_chars: int = 3000) -> LintR
     char_count = len(text.strip())
     lower = text.lower()
 
-    # 1. Character budget
+    # 1. Character budget (AGENTS.md Section 6B: tight ~1,600-2,000 chars, hard cap 3,000)
     if char_count > max_chars:
         issues.append(
             LintIssue("error", "char_budget", f"Exceeds {max_chars} char limit ({char_count} chars).")
         )
         score -= 20
-    elif char_count < 2800:
+    elif char_count < 1400:
         issues.append(
-            LintIssue("warning", "char_budget", f"Below 2,800 char target ({char_count} chars).")
+            LintIssue("warning", "char_budget", f"Below 1,400 char minimum depth ({char_count} chars).")
         )
         score -= 5
 
@@ -172,6 +172,20 @@ def lint_text(text: str, path: str = "<string>", max_chars: int = 3000) -> LintR
         )
         score -= 10
 
+    # 9. LinkedIn formatting (AGENTS.md Section 6B: <=4 hashtags, plain text without backticks/asterisks)
+    hashtags = re.findall(r"(?<!\w)#[A-Za-z0-9_]+", text)
+    if len(hashtags) > 4:
+        issues.append(
+            LintIssue("warning", "hashtag_limit", f"Too many hashtags ({len(hashtags)}); AGENTS.md recommends <=4.")
+        )
+        score -= 5
+
+    if "`" in text or re.search(r"(?<!\*)\*(?!\*)[^*\n]+\*(?!\*)", text):
+        issues.append(
+            LintIssue("warning", "markdown_syntax", "Raw markdown backticks or *asterisks* found; strip for LinkedIn plain text.")
+        )
+        score -= 5
+
     score = max(0, score)
     has_errors = any(i.severity == "error" for i in issues)
     return LintResult(
@@ -205,7 +219,11 @@ def main(argv: list[str] | None = None) -> int:
 
     targets: list[Path] = []
     if args.all:
-        targets = sorted(Path(__file__).resolve().parent.glob("*.md"))
+        excluded = {"technical_analysis.md"}
+        targets = sorted(
+            p for p in Path(__file__).resolve().parent.glob("*.md")
+            if p.name not in excluded
+        )
     elif args.files:
         targets = [Path(f) for f in args.files]
     else:

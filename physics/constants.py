@@ -71,3 +71,56 @@ AERO_X_MODE_CLA = 1.10         # m^2 (Reduced downforce in low drag X-Mode)
 TIRE_MU_LATERAL_BASE = 1.70    # Base friction coefficient
 TIRE_MU_LONGITUDINAL = 1.75    # Peak longitudinal grip (acceleration & braking)
 TIRE_ROLLING_RESISTANCE = 0.015 # Rolling resistance coefficient Crr
+
+
+# =============================================================================
+# Multi-Season FIA Power Unit Regulation Presets (2026 Baseline vs. 2027 Package)
+# =============================================================================
+from dataclasses import dataclass as _dataclass
+
+
+@_dataclass(frozen=True)
+class PowerUnitRegulationSpec:
+    reg_year: int
+    label: str
+    ice_max_power_kw: float
+    ice_energy_flow_mj_per_h: float
+    mguk_max_deploy_kw: float
+    mguk_overtake_deploy_kw: float
+    mguk_max_regen_kw: float
+    es_usable_capacity_mj: float
+    es_max_harvest_per_lap_mj: float
+
+
+REGULATION_SPECS = {
+    2026: PowerUnitRegulationSpec(
+        reg_year=2026,
+        label="FIA 2026 Baseline (400 kW ICE / 350 kW MGU-K / 350 kW Regen / 4.0 MJ)",
+        ice_max_power_kw=ICE_MAX_POWER_KW,
+        ice_energy_flow_mj_per_h=ICE_ENERGY_FLOW_LIMIT_MJ_PER_H,
+        mguk_max_deploy_kw=MGUK_MAX_POWER_KW,
+        mguk_overtake_deploy_kw=MGUK_MAX_POWER_KW,
+        mguk_max_regen_kw=MGUK_MAX_REGEN_KW,
+        es_usable_capacity_mj=ES_USABLE_CAPACITY_MJ,
+        es_max_harvest_per_lap_mj=ES_MAX_HARVEST_PER_LAP_MJ,
+    ),
+    2027: PowerUnitRegulationSpec(
+        reg_year=2027,
+        label="FIA 2027 Package (420 kW ICE / 300 kW Std / 350 kW Overtake / 375 kW Regen / 4.5 MJ)",
+        ice_max_power_kw=420.0,            # +5% fuel energy flow -> 420 kW ICE
+        ice_energy_flow_mj_per_h=3150.0,   # 3000 * 1.05 MJ/h
+        mguk_max_deploy_kw=300.0,          # Standard deployment lowered to 300 kW (58/42 ICE/MGU-K split)
+        mguk_overtake_deploy_kw=350.0,     # Overtake Mode / peak retains 350 kW
+        mguk_max_regen_kw=375.0,           # Max braking harvest raised to 375 kW
+        es_usable_capacity_mj=4.5,         # Usable battery window expanded to 4.5 MJ
+        es_max_harvest_per_lap_mj=8.5,
+    ),
+}
+
+
+def get_regulation_spec(reg_year: int = 2026) -> PowerUnitRegulationSpec:
+    """Return the immutable FIA Power Unit regulation preset for `reg_year` (2026 or 2027)."""
+    year = int(reg_year)
+    if year not in REGULATION_SPECS:
+        raise ValueError(f"Unsupported regulation year '{reg_year}'. Supported: {sorted(REGULATION_SPECS)}")
+    return REGULATION_SPECS[year]

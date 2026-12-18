@@ -53,11 +53,16 @@ class SimulationResult:
     initial_battery_energy_mj: float = ES_USABLE_CAPACITY_MJ
     net_battery_delta_mj: float = 0.0
     is_charge_sustaining: bool = False
+    final_core_temp_c: Optional[float] = None
+
+
+_UNSET = object()
 
 
 class LapSimulator:
-    def __init__(self, vehicle: Optional[F12026Vehicle] = None):
-        self.vehicle = vehicle if vehicle is not None else F12026Vehicle()
+    def __init__(self, vehicle: Optional[F12026Vehicle] = None, reg_year: int = 2026):
+        self.vehicle = vehicle if vehicle is not None else F12026Vehicle(reg_year=reg_year)
+        self.reg_year = getattr(self.vehicle, "reg_year", int(reg_year))
         self.detector = EventDetector()
 
     def run_simulation(
@@ -65,14 +70,14 @@ class LapSimulator:
         circuit: Circuit,
         strategy_mode: StrategyMode = StrategyMode.NAIVE_BOOST,
         baseline_result: Optional[SimulationResult] = None,
-        initial_battery_energy_mj: float = ES_USABLE_CAPACITY_MJ,
+        initial_battery_energy_mj: Optional[float] = None,
         initial_battery_temp_c: float = 45.0,
         vehicle_mass_kg: Optional[float] = None,
         custom_strategy_params: Optional[StrategyParameters] = None,
         session_context: Optional[SessionContext] = None,
         periodic_speed: bool = True,
         charge_sustaining: bool = False,
-        max_harvest_per_lap_mj: Optional[float] = ES_MAX_HARVEST_PER_LAP_MJ,
+        max_harvest_per_lap_mj: Optional[float] = _UNSET,
         mguk_power_schedule_kw: Optional[np.ndarray] = None,
         fault_windows: Optional[List[Tuple[float, float, str, float]]] = None,
         initial_speed_ms: Optional[float] = None,
@@ -82,6 +87,58 @@ class LapSimulator:
         Optionally conditions vehicle mass, ambient temperature, track grip, and air density
         on a verified SessionContext (FP1, FP2, FP3, Quali, Race).
         """
+        saved_state = (
+            self.vehicle.mass_kg,
+            self.vehicle.aero.rho,
+            self.vehicle.battery.ambient_temp_c,
+            self.vehicle.mu_lat,
+            self.vehicle.mu_long,
+            self.vehicle.battery.usable_capacity_mj,
+        )
+        try:
+            return self._run_simulation_impl(
+                circuit=circuit,
+                strategy_mode=strategy_mode,
+                baseline_result=baseline_result,
+                initial_battery_energy_mj=initial_battery_energy_mj,
+                initial_battery_temp_c=initial_battery_temp_c,
+                vehicle_mass_kg=vehicle_mass_kg,
+                custom_strategy_params=custom_strategy_params,
+                session_context=session_context,
+                periodic_speed=periodic_speed,
+                charge_sustaining=charge_sustaining,
+                max_harvest_per_lap_mj=max_harvest_per_lap_mj,
+                mguk_power_schedule_kw=mguk_power_schedule_kw,
+                fault_windows=fault_windows,
+                initial_speed_ms=initial_speed_ms,
+            )
+        finally:
+            (
+                self.vehicle.mass_kg,
+                self.vehicle.aero.rho,
+                self.vehicle.battery.ambient_temp_c,
+                self.vehicle.mu_lat,
+                self.vehicle.mu_long,
+                self.vehicle.battery.usable_capacity_mj,
+            ) = saved_state
+
+    def _run_simulation_impl(
+        self,
+        circuit: Circuit,
+        strategy_mode: StrategyMode = StrategyMode.NAIVE_BOOST,
+        baseline_result: Optional[SimulationResult] = None,
+        initial_battery_energy_mj: Optional[float] = None,
+        initial_battery_temp_c: float = 45.0,
+        vehicle_mass_kg: Optional[float] = None,
+        custom_strategy_params: Optional[StrategyParameters] = None,
+        session_context: Optional[SessionContext] = None,
+        periodic_speed: bool = True,
+        charge_sustaining: bool = False,
+        max_harvest_per_lap_mj: Optional[float] = _UNSET,
+        mguk_power_schedule_kw: Optional[np.ndarray] = None,
+        fault_windows: Optional[List[Tuple[float, float, str, float]]] = None,
+        initial_speed_ms: Optional[float] = None,
+    ) -> SimulationResult:
         if session_context is not None:
             # Apply empirical session variables
             effective_mass = CAR_MIN_MASS + session_context.fuel_load_kg
@@ -95,6 +152,15 @@ class LapSimulator:
                 self.vehicle.mass_kg = vehicle_mass_kg
             if hasattr(circuit, "air_density_kg_m3") and circuit.air_density_kg_m3 is not None:
                 self.vehicle.aero.rho = circuit.air_density_kg_m3
+
+        if max_harvest_per_lap_mj is _UNSET:
+            eff_max_harvest_mj = (
+                self.vehicle.reg_spec.es_max_harvest_per_lap_mj
+                if hasattr(self.vehicle, "reg_spec")
+                else ES_MAX_HARVEST_PER_LAP_MJ
+            )
+        else:
+            eff_max_harvest_mj = max_harvest_per_lap_mj
 
         config = custom_strategy_params if custom_strategy_params is not None else get_strategy_config(strategy_mode)
         pts = circuit.points
@@ -150,9 +216,15 @@ class LapSimulator:
         # =========================================================================
         # 3. Forward Acceleration & Energy Dynamics Pass
         # =========================================================================
+        spec_cap = (
+            self.vehicle.reg_spec.es_usable_capacity_mj
+            if hasattr(self.vehicle, "reg_spec")
+            else ES_USABLE_CAPACITY_MJ
+        )
+        eff_initial_energy = spec_cap if initial_battery_energy_mj is None else initial_battery_energy_mj
         if config.enforce_battery_limit:
-            battery_cap = ES_USABLE_CAPACITY_MJ
-            start_energy = initial_battery_energy_mj
+            battery_cap = spec_cap
+            start_energy = min(eff_initial_energy, battery_cap)
         else:
             battery_cap = 999.0
             start_energy = 999.0
@@ -256,8 +328,8 @@ class LapSimulator:
                         regen_elec_kw = 0.0
 
                     # Enforce FIA per-lap kinetic recovery cap (e.g. 8.5 MJ/lap)
-                    if config.enforce_battery_limit and max_harvest_per_lap_mj is not None and regen_elec_kw > 0.0:
-                        remaining_harvest_mj = max(0.0, max_harvest_per_lap_mj - self.vehicle.battery.total_energy_harvested_mj)
+                    if config.enforce_battery_limit and eff_max_harvest_mj is not None and regen_elec_kw > 0.0:
+                        remaining_harvest_mj = max(0.0, eff_max_harvest_mj - self.vehicle.battery.total_energy_harvested_mj)
                         if remaining_harvest_mj <= 1e-6:
                             regen_elec_kw = 0.0
                         else:
@@ -399,7 +471,10 @@ class LapSimulator:
                 dpu = DummyPU()
                 dpu.mguk_power_kw = pu_mguk_kw
                 dpu.total_propulsive_power_kw = pu_total_kw
-                
+                dpu.starvation_active = bool(starved)
+                dpu.taper_active = bool(tapered)
+                dpu.override_active = bool(config.manual_override)
+
                 self.detector.check_step(
                     meter=pt.distance_m,
                     time_s=current_time,
@@ -408,6 +483,7 @@ class LapSimulator:
                     battery_state=b_telemetry,
                     baseline_speed_kmh=base_v_kmh,
                     segment_name=pt.segment_name,
+                    reg_spec=getattr(self.vehicle, "reg_spec", None),
                 )
 
                 current_time += dt
@@ -481,11 +557,12 @@ class LapSimulator:
             peak_core_temp_c=float(np.max(temp_core_arr)),
             max_thermal_gradient_c=float(np.max(gradient_arr)),
             telemetry_df=df,
-            events=self.detector.events,
+            events=list(self.detector.events),
             session_context=session_context,
             initial_battery_energy_mj=float(e_start_pass),
             net_battery_delta_mj=net_delta,
             is_charge_sustaining=(abs(net_delta) <= 0.05) if config.enforce_battery_limit else False,
+            final_core_temp_c=float(self.vehicle.battery.temp_core_c),
         )
 
     def simulate_2024_benchmark(self, circuit: Circuit) -> SimulationResult:

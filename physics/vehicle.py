@@ -19,6 +19,7 @@ from .constants import (
     TIRE_ROLLING_RESISTANCE,
     DRIVELINE_EFFICIENCY,
     MGUK_EFFICIENCY_BOOST,
+    get_regulation_spec,
 )
 from .aero import ActiveAeroModel, AeroMode, AeroForces
 from .powertrain import FIA2026PowerUnit, PowerUnitState, BrakeByWireState
@@ -48,15 +49,27 @@ class F12026Vehicle:
         mu_lat: float = TIRE_MU_LATERAL_BASE,
         mu_long: float = TIRE_MU_LONGITUDINAL,
         rolling_resistance_crr: float = TIRE_ROLLING_RESISTANCE,
+        reg_year: int = 2026,
     ):
         self.mass_kg = mass_kg
         self.mu_lat = mu_lat
         self.mu_long = mu_long
         self.crr = rolling_resistance_crr
-        
+        self.reg_year = int(reg_year)
+        self.reg_spec = get_regulation_spec(self.reg_year)
+
         self.aero = ActiveAeroModel()
-        self.powertrain = FIA2026PowerUnit()
-        self.battery = AdvancedEnergyStoreModel()
+        self.powertrain = FIA2026PowerUnit(
+            ice_max_kw=self.reg_spec.ice_max_power_kw,
+            mguk_max_kw=self.reg_spec.mguk_max_deploy_kw,
+            mguk_overtake_kw=self.reg_spec.mguk_overtake_deploy_kw,
+            mguk_max_regen_kw=self.reg_spec.mguk_max_regen_kw,
+            es_usable_capacity_mj=self.reg_spec.es_usable_capacity_mj,
+        )
+        self.battery = AdvancedEnergyStoreModel(
+            usable_capacity_mj=self.reg_spec.es_usable_capacity_mj,
+            initial_energy_mj=self.reg_spec.es_usable_capacity_mj,
+        )
 
     def get_max_cornering_speed(self, curvature_radius_m: float, banking_angle_rad: float = 0.0) -> float:
         """

@@ -26,6 +26,7 @@ from physics.constants import (
     MGUK_MAX_POWER_KW,
     MGUK_EFFICIENCY_BOOST,
     DRIVELINE_EFFICIENCY,
+    get_regulation_spec,
 )
 
 
@@ -51,12 +52,13 @@ class PontryaginOptimizer:
 
         # Smooth bang-singular transition around lambda_val to avoid step chattering
         u_frac = np.clip((psi - lambda_val) / max(1e-4, transition_width) + 0.5, 0.0, 1.0)
-        return u_frac * MGUK_MAX_POWER_KW
+        reg_spec = getattr(self.sim.vehicle, "reg_spec", get_regulation_spec(2026))
+        return u_frac * reg_spec.mguk_max_deploy_kw
 
     def optimize_lap(
         self,
         circuit: Circuit,
-        energy_budget_mj: float = ES_USABLE_CAPACITY_MJ,
+        energy_budget_mj: Optional[float] = None,
         tol_mj: float = 0.05,
         max_iterations: int = 12,
         charge_sustaining: bool = False,
@@ -65,6 +67,9 @@ class PontryaginOptimizer:
         Executes spatial PMP co-state bisection over lambda* to allocate MGU-K power P*(s)
         across the circuit while hitting the target end-of-lap energy budget.
         """
+        reg_spec = getattr(self.sim.vehicle, "reg_spec", get_regulation_spec(2026))
+        if energy_budget_mj is None:
+            energy_budget_mj = reg_spec.es_usable_capacity_mj
         res_base = self.sim.run_simulation(circuit, strategy_mode=StrategyMode.UNCONSTRAINED)
         v_ref = res_base.telemetry_df["speed_ms"].values.copy()
 

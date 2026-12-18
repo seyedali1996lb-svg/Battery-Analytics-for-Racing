@@ -96,11 +96,15 @@ def plot_telemetry_comparison(
     delta_tact_time = res_tactical.lap_time_s - res_base.lap_time_s if res_tactical else 0.0
 
     ax1.set_ylabel("Speed (km/h)", color=TEXT_COLOR, fontsize=11, fontweight="bold")
+    tact_str = (
+        f"Tactical: {res_tactical.lap_time_s:.2f}s (+{delta_tact_time:.2f}s)"
+        if res_tactical is not None
+        else "Tactical: N/A"
+    )
     ax1.set_title(
-        f"FIA 2026 POWER UNIT ENERGY DEFICIT DYNAMICS · {res_naive.circuit_name.upper()}\n"
+        f"FIA POWER UNIT ENERGY DEFICIT DYNAMICS · {res_naive.circuit_name.upper()}\n"
         f"Forward Dynamics Simulation Output · Model Calibration (Not Constructor Telemetry)\n"
-        f"Baseline: {res_base.lap_time_s:.2f}s  |  2026 Naive: {res_naive.lap_time_s:.2f}s (+{delta_naive_time:.2f}s)  |  "
-        f"2026 Tactical: {res_tactical.lap_time_s:.2f}s (+{delta_tact_time:.2f}s)",
+        f"Baseline: {res_base.lap_time_s:.2f}s  |  Naive: {res_naive.lap_time_s:.2f}s (+{delta_naive_time:.2f}s)  |  {tact_str}",
         color=TEXT_COLOR, fontsize=12, fontweight="bold", pad=12
     )
     ax1.set_ylim(40, max(380.0, df_b["speed_kmh"].max() + 10))
@@ -129,35 +133,46 @@ def plot_telemetry_comparison(
     ax3.plot(df_b["distance_m"], df_b["mguk_power_kw"], color=COLOR_BASE, linewidth=1.4, alpha=0.5, label="Baseline MGU-K (kW)")
     ax3.plot(df_n["distance_m"], df_n["mguk_power_kw"], color=COLOR_NAIVE, linewidth=2.0, label="2026 Naive MGU-K Output (kW)")
     ax3.axhline(0.0, color=TEXT_MUTED, linestyle="-", linewidth=0.8)
-    ax3.axhline(350.0, color="#d97706", linestyle=":", linewidth=1.0, label="FIA 350 kW Ceiling")
-    ax3.axhline(-350.0, color=COLOR_REGEN, linestyle=":", linewidth=1.0, label="Max Regen (-350 kW)")
+    max_deploy_kw = max(350.0, float(df_b["mguk_power_kw"].max()))
+    max_regen_kw = max(350.0, float(-df_n["mguk_power_kw"].min()))
+    ax3.axhline(max_deploy_kw, color="#d97706", linestyle=":", linewidth=1.0, label=f"FIA {max_deploy_kw:.0f} kW Ceiling")
+    ax3.axhline(-max_regen_kw, color=COLOR_REGEN, linestyle=":", linewidth=1.0, label=f"Max Regen (-{max_regen_kw:.0f} kW)")
     ax3.set_ylabel("MGU-K Power\n(kW)", color=TEXT_COLOR, fontsize=10, fontweight="bold")
-    ax3.set_ylim(-380, 390)
+    ax3.set_ylim(-max_regen_kw - 35.0, max_deploy_kw + 40.0)
     ax3.legend(loc="upper right", framealpha=0.85, facecolor=PANEL_BG, edgecolor=SPINE_COLOR, fontsize=8)
 
     # -------------------------------------------------------------------------
     # Panel 4: Battery Energy Store (MJ)
     # -------------------------------------------------------------------------
     ax4 = axes[3]
+    pack_cap_mj = max(4.0, float(res_naive.initial_battery_energy_mj), float(df_n["battery_energy_mj"].max()))
     ax4.plot(df_n["distance_m"], df_n["battery_energy_mj"], color=COLOR_NAIVE, linewidth=2.2, label="Naive Energy Store (MJ)")
     if df_t is not None:
         ax4.plot(df_t["distance_m"], df_t["battery_energy_mj"], color=COLOR_TACT, linewidth=1.8, linestyle="--", label="Tactical Managed (MJ)")
-    ax4.axhline(4.0, color=COLOR_REGEN, linestyle=":", linewidth=1.0, label="4.0 MJ Usable Limit")
+    ax4.axhline(pack_cap_mj, color=COLOR_REGEN, linestyle=":", linewidth=1.0, label=f"{pack_cap_mj:.1f} MJ Usable Limit")
     ax4.axhline(0.0, color=COLOR_STARVE, linestyle="-", linewidth=1.2)
     ax4.fill_between(df_n["distance_m"], 0, df_n["battery_energy_mj"], color=COLOR_NAIVE, alpha=0.1)
     ax4.set_ylabel("Battery Energy\n(MJ)", color=TEXT_COLOR, fontsize=10, fontweight="bold")
-    ax4.set_ylim(-0.2, 4.3)
+    ax4.set_ylim(-0.2, pack_cap_mj + 0.35)
     ax4.legend(loc="upper right", framealpha=0.85, facecolor=PANEL_BG, edgecolor=SPINE_COLOR, fontsize=8)
 
     # -------------------------------------------------------------------------
-    # Panel 5: C-Rate & Thermal Joule Heating
+    # Panel 5: C-Rate & Thermal Joule Heating (dual y-axis for readable scales)
     # -------------------------------------------------------------------------
     ax5 = axes[4]
-    ax5.plot(df_n["distance_m"], df_n["c_rate"], color="#ea580c", linewidth=1.8, label="Cell Discharge C-Rate (C)")
-    ax5.plot(df_n["distance_m"], df_n["joule_heat_kw"], color="#c026d3", linewidth=1.4, linestyle=":", label="Joule I²R Loss (kW)")
-    ax5.set_ylabel("C-Rate / Loss (kW)", color=TEXT_COLOR, fontsize=10, fontweight="bold")
+    l1 = ax5.plot(df_n["distance_m"], df_n["c_rate"], color="#ea580c", linewidth=1.8, label="Cell Discharge C-Rate (C)")
+    ax5.set_ylabel("Cell C-Rate (C)", color="#ea580c", fontsize=10, fontweight="bold")
     ax5.set_xlabel("Track Distance (meters)", color=TEXT_COLOR, fontsize=11, fontweight="bold")
-    ax5.legend(loc="upper right", framealpha=0.85, facecolor=PANEL_BG, edgecolor=SPINE_COLOR, fontsize=8)
+
+    ax5_loss = ax5.twinx()
+    l2 = ax5_loss.plot(df_n["distance_m"], df_n["joule_heat_kw"], color="#c026d3", linewidth=1.5, linestyle="--", label="Joule I²R Loss (kW)")
+    ax5_loss.set_ylabel("Joule Loss (kW)", color="#c026d3", fontsize=10, fontweight="bold")
+    ax5_loss.tick_params(axis="y", colors="#c026d3")
+    ax5_loss.spines["top"].set_visible(False)
+
+    lines = l1 + l2
+    labels = [l.get_label() for l in lines]
+    ax5.legend(lines, labels, loc="upper right", framealpha=0.85, facecolor=PANEL_BG, edgecolor=SPINE_COLOR, fontsize=8)
 
     # Annotate peak starvation deficit on the main straight
     min_idx = speed_delta_naive.idxmin()
