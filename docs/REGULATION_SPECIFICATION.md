@@ -90,10 +90,11 @@ Instead of classic DRS wing flap rotation, 2026 regulations prescribe active fro
 ### 3.5 FIA 2027 Power Unit Package (`--reg-year 2027`)
 To ease qualifying energy starvation and shift the nominal ICE/MGU-K power split from ~53/47 toward **58/42**, the simulator supports the agreed 2027 Power Unit regulation preset via `get_regulation_spec(2027)` / `--reg-year 2027`:
 - **ICE Max Power:** $420\text{ kW}$ ($+5\%$ fuel energy flow limit to $3{,}150\text{ MJ/h}$).
-- **Standard MGU-K Deployment:** $300\text{ kW}$ (tapering linearly from $290$ to $355\text{ km/h}$).
+- **Standard MGU-K Deployment:** $300\text{ kW}$ (tapering linearly from $290$ to $355\text{ km/h}$ by default, or flat $300\text{ kW}$ when `enable_speed_taper=False`).
 - **Overtake Mode / Peak MGU-K:** Retains $350\text{ kW}$ up to $337\text{ km/h}$.
 - **Max Braking Harvest:** Increased from $350\text{ kW}$ to $375\text{ kW}$.
 - **Energy Store Usable Window:** Expanded from $4.0\text{ MJ}$ to $4.5\text{ MJ}$.
+- **Configurable Aero & Taper Sensitivity:** `F12026Vehicle` and `ActiveAeroModel` accept `enable_speed_taper`, `aero_drag_scale`, and `aero_downforce_scale` (e.g., `0.95` for a $-5\%$ drag and downforce package), and `SimulationResult` / `compute_time_delta()` expose `clipping_time_s`, `starvation_time_s`, `taper_time_s`, and spatial $\Delta t(s)$ traces.
 
 ---
 

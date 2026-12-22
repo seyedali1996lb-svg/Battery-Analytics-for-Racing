@@ -163,6 +163,10 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
     const valSbPower = document.getElementById('val-sb-power');
     const sbAero = document.getElementById('sb-aero');
     const valSbAero = document.getElementById('val-sb-aero');
+    const sbAeroScale = document.getElementById('sb-aero-scale');
+    const valSbAeroScale = document.getElementById('val-sb-aero-scale');
+    const sbTaper = document.getElementById('sb-taper');
+    const valSbTaper = document.getElementById('val-sb-taper');
 
     let audioCtx = null;
     let engineOsc = null;
@@ -789,6 +793,57 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
           stripBgCtx.stroke();
         }
 
+        // 2027 PU Only Speed Trace (Orange)
+        if (ghostMode === 'v2027_pu' && circuit.speed_2027_pu) {
+          stripBgCtx.beginPath();
+          stripBgCtx.strokeStyle = '#ff9100';
+          stripBgCtx.lineWidth = 2.0;
+          for (let i = 0; i < N; i++) {
+            const x = (i / (N - 1)) * W;
+            const spd = circuit.speed_2027_pu[i];
+            const y = H - (spd / 380.0) * (H - 10) - 5;
+            if (i === 0) stripBgCtx.moveTo(x, y);
+            else stripBgCtx.lineTo(x, y);
+          }
+          stripBgCtx.stroke();
+        }
+
+        // 2027 PU + Aero (-5%) Speed Trace (Green)
+        if (ghostMode === 'v2027_aero' && circuit.speed_2027_aero) {
+          stripBgCtx.beginPath();
+          stripBgCtx.strokeStyle = '#00e676';
+          stripBgCtx.lineWidth = 2.0;
+          for (let i = 0; i < N; i++) {
+            const x = (i / (N - 1)) * W;
+            const spd = circuit.speed_2027_aero[i];
+            const y = H - (spd / 380.0) * (H - 10) - 5;
+            if (i === 0) stripBgCtx.moveTo(x, y);
+            else stripBgCtx.lineTo(x, y);
+          }
+          stripBgCtx.stroke();
+        }
+
+        // Cumulative Δt(s) overlay for 2027 modes (dashed cyan-gold)
+        const deltaArr = ghostMode === 'v2027_pu'
+          ? circuit.delta_time_2027_pu
+          : (ghostMode === 'v2027_aero' ? circuit.delta_time_2027_aero : null);
+        if (deltaArr && deltaArr.length === N) {
+          stripBgCtx.save();
+          stripBgCtx.beginPath();
+          stripBgCtx.setLineDash([4, 3]);
+          stripBgCtx.strokeStyle = ghostMode === 'v2027_pu' ? 'rgba(255, 145, 0, 0.75)' : 'rgba(0, 230, 118, 0.75)';
+          stripBgCtx.lineWidth = 1.4;
+          for (let i = 0; i < N; i++) {
+            const x = (i / (N - 1)) * W;
+            const dtClamped = Math.max(-1.5, Math.min(1.5, deltaArr[i]));
+            const y = (H * 0.5) + (dtClamped / 1.5) * (H * 0.38);
+            if (i === 0) stripBgCtx.moveTo(x, y);
+            else stripBgCtx.lineTo(x, y);
+          }
+          stripBgCtx.stroke();
+          stripBgCtx.restore();
+        }
+
         // Pontryagin Optimal Speed Trace P*(s) (Electric Violet)
         if (showPontryaginPmp && circuit.speed_opt) {
           stripBgCtx.beginPath();
@@ -1204,6 +1259,14 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
           ghostTimeArr = circuit.time_2024 || circuit.time_base;
           ghostLabel = '2024 V6 HYBRID (750 kW)';
           ghostColor = '#ffd700';
+        } else if (ghostMode === 'v2027_pu') {
+          ghostTimeArr = circuit.time_2027_pu || circuit.time_naive;
+          ghostLabel = '2027 PU (NO TAPER)';
+          ghostColor = '#ff9100';
+        } else if (ghostMode === 'v2027_aero') {
+          ghostTimeArr = circuit.time_2027_aero || circuit.time_naive;
+          ghostLabel = '2027 PU + -5% AERO';
+          ghostColor = '#00e676';
         }
         const distCarB = getDistanceAtTime(currTime, ghostTimeArr, circuit.distance);
         const rawCarBXY = getXYAtDistance(distCarB, circuit.distance, circuit.x, circuit.y, circuit.elevation);
@@ -1327,6 +1390,7 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
         e.target.classList.add('active');
         ghostMode = e.target.getAttribute('data-mode');
         stripBgNeedsRedraw = true;
+        runLiveClientSandbox();
       });
     });
 
@@ -1531,10 +1595,14 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
       const bufMJ = parseFloat(sbBuffer.value);
       const pwrKW = parseInt(sbPower.value);
       const aeroDragRed = parseInt(sbAero.value);
+      const aeroScalePct = sbAeroScale ? parseInt(sbAeroScale.value) : 0;
+      const taperOn = sbTaper ? sbTaper.checked : true;
 
       valSbBuffer.textContent = bufMJ.toFixed(1) + ' MJ';
       valSbPower.textContent = pwrKW + ' kW';
       valSbAero.textContent = aeroDragRed + '%';
+      if (valSbAeroScale) valSbAeroScale.textContent = (aeroScalePct > 0 ? '+' : '') + aeroScalePct + '%';
+      if (valSbTaper) valSbTaper.textContent = taperOn ? 'ON' : 'OFF';
 
       if (!circuit) return;
 
@@ -1542,14 +1610,18 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
       const dBuf = bufMJ - 4.0;
       const dPwr = pwrKW - 350;
       const dAero = aeroDragRed - 55;
+      const taperBonus = taperOn ? 0.0 : -0.18;
+      // Reducing drag & downforce trades cornering grip for straight-line speed
+      const aeroScaleDelta = -(aeroScalePct * -0.045);
 
-      const deltaLap = -(dBuf * 0.42) - (dPwr * 0.0035) - (dAero * 0.028);
+      const deltaLap = -(dBuf * 0.42) - (dPwr * 0.0035) - (dAero * 0.028) + taperBonus + aeroScaleDelta;
       const deltaCliff = Math.round((dBuf * 260) - (dPwr * 1.8));
 
-      sandboxDeltas = { dBuf, dPwr, dAero, deltaLap, deltaCliff };
+      sandboxDeltas = { dBuf, dPwr, dAero, aeroScalePct, taperOn, deltaLap, deltaCliff };
 
       const timeEl = document.getElementById('sb-impact-time');
       const cliffEl = document.getElementById('sb-impact-cliff');
+      const clipEl = document.getElementById('sb-impact-clip');
 
       if (timeEl) {
         timeEl.textContent = `Δ Lap: ${deltaLap <= 0 ? '' : '+'}${deltaLap.toFixed(2)}s`;
@@ -1559,6 +1631,15 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
         cliffEl.textContent = `Cliff: ${deltaCliff >= 0 ? '+' : ''}${deltaCliff}m`;
         cliffEl.style.color = deltaCliff >= 0 ? 'var(--cyan)' : 'var(--yellow)';
       }
+      if (clipEl) {
+        if (ghostMode === 'v2027_pu' && circuit.clipping_2027_pu_s !== undefined) {
+          clipEl.textContent = `Clip: ${circuit.clipping_2027_pu_s.toFixed(1)}s`;
+        } else if (ghostMode === 'v2027_aero' && circuit.clipping_2027_aero_s !== undefined) {
+          clipEl.textContent = `Clip: ${circuit.clipping_2027_aero_s.toFixed(1)}s`;
+        } else if (circuit.clipping_2026_s !== undefined) {
+          clipEl.textContent = `Clip: ${circuit.clipping_2026_s.toFixed(1)}s`;
+        }
+      }
       stripBgNeedsRedraw = true;
       drawTelemetryStrip();
       updateHUD(currentIndex);
@@ -1567,6 +1648,8 @@ let F1_DATA = window.F1_CHAMPIONSHIP_DATA || (window.F1_CHAMPIONSHIP_MANIFEST ? 
     sbBuffer.addEventListener('input', runLiveClientSandbox);
     sbPower.addEventListener('input', runLiveClientSandbox);
     sbAero.addEventListener('input', runLiveClientSandbox);
+    if (sbAeroScale) sbAeroScale.addEventListener('input', runLiveClientSandbox);
+    if (sbTaper) sbTaper.addEventListener('change', runLiveClientSandbox);
 
     // Primary keyboard shortcuts registered in unified handler at bottom of script
 

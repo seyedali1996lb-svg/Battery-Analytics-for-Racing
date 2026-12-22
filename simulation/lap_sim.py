@@ -54,6 +54,22 @@ class SimulationResult:
     net_battery_delta_mj: float = 0.0
     is_charge_sustaining: bool = False
     final_core_temp_c: Optional[float] = None
+    clipping_time_s: float = 0.0
+    starvation_time_s: float = 0.0
+    taper_time_s: float = 0.0
+
+
+def compute_time_delta(reference: SimulationResult, target: SimulationResult) -> np.ndarray:
+    """
+    Compute cumulative lap-time delta (target - reference) in seconds along the lap.
+    Negative values mean `target` is ahead of (faster than) `reference`.
+    """
+    ref_df = reference.telemetry_df
+    tgt_df = target.telemetry_df
+    if len(ref_df) == len(tgt_df) and np.allclose(ref_df["distance_m"].values, tgt_df["distance_m"].values, atol=1e-3):
+        return tgt_df["time_s"].values - ref_df["time_s"].values
+    ref_interp = np.interp(tgt_df["distance_m"].values, ref_df["distance_m"].values, ref_df["time_s"].values)
+    return tgt_df["time_s"].values - ref_interp
 
 
 _UNSET = object()
@@ -542,6 +558,10 @@ class LapSimulator:
 
         final_e = float(self.vehicle.battery.energy_mj)
         net_delta = final_e - e_start_pass
+        dt_arr = np.diff(time_arr, append=current_time)
+        starv_time = float(np.sum(dt_arr[is_starved_arr]))
+        taper_time = float(np.sum(dt_arr[is_taper_arr]))
+        clip_time = float(np.sum(dt_arr[is_starved_arr | is_taper_arr]))
         return SimulationResult(
             circuit_name=circuit.name,
             strategy_mode=strategy_mode,
@@ -563,6 +583,9 @@ class LapSimulator:
             net_battery_delta_mj=net_delta,
             is_charge_sustaining=(abs(net_delta) <= 0.05) if config.enforce_battery_limit else False,
             final_core_temp_c=float(self.vehicle.battery.temp_core_c),
+            clipping_time_s=clip_time,
+            starvation_time_s=starv_time,
+            taper_time_s=taper_time,
         )
 
     def simulate_2024_benchmark(self, circuit: Circuit) -> SimulationResult:

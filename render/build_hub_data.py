@@ -32,7 +32,8 @@ def simulate_circuit_worker(args):
     # Ensure subprocess inherits correct sys.path on Windows
     sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
     from tracks.calendar import TRACK_REGISTRY
-    from simulation.lap_sim import LapSimulator
+    from simulation.lap_sim import LapSimulator, compute_time_delta
+    from physics.vehicle import F12026Vehicle
     from simulation.energy_strategy import StrategyMode
     from simulation.optimizer import PontryaginOptimizer
     from simulation.stint_sim import StintSimulator
@@ -66,6 +67,12 @@ def simulate_circuit_worker(args):
     # 7. Pontryagin Optimal Control Allocation
     opt_solver = PontryaginOptimizer(sim)
     res_opt = opt_solver.optimize_lap(circuit)
+    # 8. 2027 PU Only (420 kW ICE / 300 kW MGU-K / 375 kW Regen / 4.5 MJ, no high-speed taper)
+    sim_27_pu = LapSimulator(vehicle=F12026Vehicle(reg_year=2027, enable_speed_taper=False))
+    res_27_pu = sim_27_pu.run_simulation(circuit, strategy_mode=StrategyMode.NAIVE_BOOST, session_context=session_ctx)
+    # 9. 2027 PU + Aero (-5% Drag & Downforce)
+    sim_27_aero = LapSimulator(vehicle=F12026Vehicle(reg_year=2027, enable_speed_taper=False, aero_drag_scale=0.95, aero_downforce_scale=0.95))
+    res_27_aero = sim_27_aero.run_simulation(circuit, strategy_mode=StrategyMode.NAIVE_BOOST, session_context=session_ctx)
 
     df_b = res_base.telemetry_df.iloc[::step_downsample]
     df_n = res_naive.telemetry_df.iloc[::step_downsample]
@@ -74,6 +81,11 @@ def simulate_circuit_worker(args):
     df_o = res_override.telemetry_df.iloc[::step_downsample]
     df_24 = res_2024.telemetry_df.iloc[::step_downsample]
     df_p = res_opt.telemetry_df.iloc[::step_downsample]
+    df_27_pu = res_27_pu.telemetry_df.iloc[::step_downsample]
+    df_27_aero = res_27_aero.telemetry_df.iloc[::step_downsample]
+
+    delta_time_27_pu = compute_time_delta(res_naive, res_27_pu)[::step_downsample]
+    delta_time_27_aero = compute_time_delta(res_naive, res_27_aero)[::step_downsample]
 
     delta_speed = (df_n["speed_kmh"].values - df_b["speed_kmh"].values).tolist()
 
@@ -297,6 +309,11 @@ def simulate_circuit_worker(args):
         "lap_time_override": round(res_override.lap_time_s, 3),
         "lap_time_2024": round(res_2024.lap_time_s, 3),
         "lap_time_opt": round(res_opt.lap_time_s, 3),
+        "lap_time_2027_pu": round(res_27_pu.lap_time_s, 3),
+        "lap_time_2027_aero": round(res_27_aero.lap_time_s, 3),
+        "clipping_2026_s": round(res_naive.clipping_time_s, 2),
+        "clipping_2027_pu_s": round(res_27_pu.clipping_time_s, 2),
+        "clipping_2027_aero_s": round(res_27_aero.clipping_time_s, 2),
         "energy_deficit_mj": round(res_base.total_energy_deployed_mj - res_base.total_energy_harvested_mj, 2),
         "starvation_meter": starvation_events[0]["meter"] if starvation_events else None,
         # Point data
@@ -308,6 +325,10 @@ def simulate_circuit_worker(args):
         "time_override": df_o["time_s"].round(3).tolist(),
         "time_2024": df_24["time_s"].round(3).tolist(),
         "time_opt": df_p["time_s"].round(3).tolist(),
+        "time_2027_pu": df_27_pu["time_s"].round(3).tolist(),
+        "time_2027_aero": df_27_aero["time_s"].round(3).tolist(),
+        "delta_time_2027_pu": [round(float(x), 3) for x in delta_time_27_pu],
+        "delta_time_2027_aero": [round(float(x), 3) for x in delta_time_27_aero],
         "x": df_n["x_m"].round(1).tolist(),
         "y": df_n["y_m"].round(1).tolist(),
         "elevation": df_n["elevation_m"].round(1).tolist() if "elevation_m" in df_n else [0]*len(df_n),
@@ -319,13 +340,19 @@ def simulate_circuit_worker(args):
         "speed_override": df_o["speed_kmh"].round(1).tolist(),
         "speed_2024": df_24["speed_kmh"].round(1).tolist(),
         "speed_opt": df_p["speed_kmh"].round(1).tolist(),
+        "speed_2027_pu": df_27_pu["speed_kmh"].round(1).tolist(),
+        "speed_2027_aero": df_27_aero["speed_kmh"].round(1).tolist(),
         "delta_speed": [round(d, 1) for d in delta_speed],
         "mguk_naive": df_n["mguk_power_kw"].round(1).tolist(),
         "mguk_tactical": df_t["mguk_power_kw"].round(1).tolist(),
         "mguk_override": df_o["mguk_power_kw"].round(1).tolist(),
+        "mguk_2027_pu": df_27_pu["mguk_power_kw"].round(1).tolist(),
+        "mguk_2027_aero": df_27_aero["mguk_power_kw"].round(1).tolist(),
         "battery_energy_naive": df_n["battery_energy_mj"].round(2).tolist(),
         "battery_energy_tactical": df_t["battery_energy_mj"].round(2).tolist(),
         "battery_energy_opt": df_p["battery_energy_mj"].round(2).tolist(),
+        "battery_energy_2027_pu": df_27_pu["battery_energy_mj"].round(2).tolist(),
+        "battery_energy_2027_aero": df_27_aero["battery_energy_mj"].round(2).tolist(),
         "battery_soc_naive": df_n["soc_pct"].round(1).tolist(),
         "battery_soc_tactical": df_t["soc_pct"].round(1).tolist(),
         "c_rate_naive": df_n["c_rate"].round(1).tolist(),

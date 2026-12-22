@@ -10,7 +10,7 @@ Combines:
 
 import math
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Optional, Tuple
 from .constants import (
     CAR_MIN_MASS,
     GRAVITY_ACCEL,
@@ -50,6 +50,9 @@ class F12026Vehicle:
         mu_long: float = TIRE_MU_LONGITUDINAL,
         rolling_resistance_crr: float = TIRE_ROLLING_RESISTANCE,
         reg_year: int = 2026,
+        enable_speed_taper: Optional[bool] = None,
+        aero_drag_scale: Optional[float] = None,
+        aero_downforce_scale: Optional[float] = None,
     ):
         self.mass_kg = mass_kg
         self.mu_lat = mu_lat
@@ -58,10 +61,18 @@ class F12026Vehicle:
         self.reg_year = int(reg_year)
         self.reg_spec = get_regulation_spec(self.reg_year)
 
-        self.aero = ActiveAeroModel()
+        drag_scale = self.reg_spec.aero_drag_scale if aero_drag_scale is None else float(aero_drag_scale)
+        downforce_scale = self.reg_spec.aero_downforce_scale if aero_downforce_scale is None else float(aero_downforce_scale)
+        taper_enabled = self.reg_spec.enable_speed_taper if enable_speed_taper is None else bool(enable_speed_taper)
+
+        self.aero = ActiveAeroModel(
+            drag_scale=drag_scale,
+            downforce_scale=downforce_scale,
+        )
         self.powertrain = FIA2026PowerUnit(
             ice_max_kw=self.reg_spec.ice_max_power_kw,
             mguk_max_kw=self.reg_spec.mguk_max_deploy_kw,
+            enable_speed_taper=taper_enabled,
             mguk_overtake_kw=self.reg_spec.mguk_overtake_deploy_kw,
             mguk_max_regen_kw=self.reg_spec.mguk_max_regen_kw,
             es_usable_capacity_mj=self.reg_spec.es_usable_capacity_mj,

@@ -226,7 +226,7 @@ Under Article 5.4.9 (Manual Override Mode / Overtake), the trailing car retains 
 ## 📌 Model Assumptions & Regulatory Baseline
 - **Simulation Type:** Forward numerical longitudinal lap simulator (Forward-Euler integrator with 2.0m spatial resolution).
 - **Public vs. Proprietary Data:** F1 teams do not publish live battery SoC, ERS energy flows, or cell thermal telemetry. All energy traces, SoC percentages, cell C-rates, and internal Joule heating losses ($I^2R$) in this repository are **synthetic first-principles model outputs**, not ingested telemetry from private constructor ECUs.
-- **Regulatory Baseline:** Calibrated against the published FIA 2026 Technical Regulations (Power Unit Art 5.4, Active Aero Art 3, minimum car mass 768 kg, minimum Energy Store mass 35 kg), with `--reg-year 2027` support for the agreed 2027 Power Unit package (420 kW ICE, 300 kW standard / 350 kW overtake MGU-K, 375 kW regen, 4.5 MJ usable buffer).
+- **Regulatory Baseline:** Calibrated against the published FIA 2026 Technical Regulations (Power Unit Art 5.4, Active Aero Art 3, minimum car mass 768 kg, minimum Energy Store mass 35 kg), with `--reg-year 2027` support for the agreed 2027 Power Unit package (420 kW ICE, 300 kW standard / 350 kW overtake MGU-K, 375 kW regen, 4.5 MJ usable buffer), configurable high-speed taper (`enable_speed_taper`) and aero package scaling (`aero_drag_scale`, `aero_downforce_scale`), and `+2027 PU` / `+2027 AERO` comparison modes in the Web Hub.
 
 ---
 

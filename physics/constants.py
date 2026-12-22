@@ -90,6 +90,9 @@ class PowerUnitRegulationSpec:
     mguk_max_regen_kw: float
     es_usable_capacity_mj: float
     es_max_harvest_per_lap_mj: float
+    enable_speed_taper: bool = True
+    aero_drag_scale: float = 1.0
+    aero_downforce_scale: float = 1.0
 
 
 REGULATION_SPECS = {

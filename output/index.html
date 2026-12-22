@@ -46,6 +46,8 @@
         <button class="mode-btn car-tactical" id="mode-vs-tactical" data-mode="tactical" title="Tactical PMP Deployment">TACTICAL</button>
         <button class="mode-btn car-downcharge" id="mode-vs-downcharge" data-mode="downcharge" title="Hybrid ICE Straightline Generation">DOWNCHARGE</button>
         <button class="mode-btn car-v6" id="mode-vs-v6" data-mode="v6" title="Vs 2024 V6 Turbo-Hybrid">+2024 V6</button>
+        <button class="mode-btn" id="mode-vs-2027-pu" data-mode="v2027_pu" title="Vs 2027 PU Only (420 kW ICE / 300 kW MGU-K / 4.5 MJ, No Taper)" style="border-color:#ff9100; color:#ff9100;">+2027 PU</button>
+        <button class="mode-btn" id="mode-vs-2027-aero" data-mode="v2027_aero" title="Vs 2027 PU + 5% Drag/Downforce Reduction" style="border-color:#00e676; color:#00e676;">+2027 AERO</button>
         <button class="mode-btn car-override" id="mode-vs-override" data-mode="override" title="Article 5.4.9 Manual Override Boost">MOM</button>
       </div>
       <div class="delta-pills-wrap" style="display:none;">
@@ -339,11 +341,26 @@
             </div>
             <input type="range" class="sandbox-slider" id="sb-aero" min="30" max="70" step="5" value="55">
           </div>
+          <div class="slider-row">
+            <div class="slider-meta">
+              <span>Aero Package Scale (CdA/ClA):</span>
+              <span class="slider-val" id="val-sb-aero-scale">0%</span>
+            </div>
+            <input type="range" class="sandbox-slider" id="sb-aero-scale" min="-10" max="5" step="1" value="0">
+          </div>
+          <div class="slider-row" style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+            <span style="font-size:10px; color:var(--text-dim);">High-Speed Taper (290–355 km/h):</span>
+            <label style="display:flex; align-items:center; gap:5px; font-size:10px; font-weight:800; color:var(--cyan); cursor:pointer;">
+              <input type="checkbox" id="sb-taper" checked>
+              <span id="val-sb-taper">ON</span>
+            </label>
+          </div>
           <!-- Live Real-Time Sandbox Impact Feedback Badge -->
-          <div id="sandbox-impact-badge" style="margin-top:8px; padding:6px 10px; background:rgba(255,214,0,0.12); border:1px solid #ffd600; border-radius:4px; font-size:10px; font-weight:800; display:flex; justify-content:space-between; align-items:center;">
-            <span style="color:#ffd600;">SIMULATED IMPACT:</span>
+          <div id="sandbox-impact-badge" style="margin-top:8px; padding:6px 10px; background:rgba(255,214,0,0.12); border:1px solid #ffd600; border-radius:4px; font-size:10px; font-weight:800; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <span style="color:#ffd600;">IMPACT:</span>
             <span id="sb-impact-time" style="color:#00e676;">Δ Lap: 0.00s</span>
             <span id="sb-impact-cliff" style="color:var(--cyan);">Cliff: +0m</span>
+            <span id="sb-impact-clip" style="color:#ff9100;">Clip: --</span>
           </div>
         </div>
 

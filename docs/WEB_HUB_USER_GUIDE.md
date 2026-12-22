@@ -82,6 +82,8 @@ Located in the bottom panels, operators can adjust powertrain and regulatory par
 5. **ICE Downcharging Rate (`slider-downcharge-rate`):** Adjust straightaway generator harvesting ($0\text{–}100\text{ kW}$).
 6. **Brake-by-Wire Hydraulic Bias (`slider-bbw-target`):** Adjust front-to-rear hydraulic brake bias migration ($50\%\text{–}70\%$).
 7. **Dielectric Coolant Flow Rate (`slider-dielectric-flow`):** Adjust immersion pump flow ($10\text{–}40\text{ LPM}$) to manage battery core thermal headroom.
+8. **2027 Comparison Modes (`+2027 PU`, `+2027 AERO`):** Toggle precomputed 2027 Power Unit (`420 kW` ICE / `300 kW` MGU-K / `4.5 MJ`, no high-speed taper) and 2027 PU + `-5%` Aero (`CdA`/`ClA` scaled to `0.95`) overlays on the track map, telemetry speed strip, cumulative $\Delta t(s)$ trace, and clipping duration readout (`Clip: ...s`).
+9. **Aero Package Scale (`-10%` to `+5%`) & High-Speed Taper Toggle (`ON / OFF`):** Adjust overall `CdA`/`ClA` scaling and toggle the `290–355 km/h` speed taper live in the What-If Regulatory Sandbox.
 
 ---
 

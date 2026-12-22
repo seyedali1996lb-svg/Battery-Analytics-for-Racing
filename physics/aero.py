@@ -37,12 +37,16 @@ class ActiveAeroModel:
         z_cla: float = AERO_Z_MODE_CLA,
         x_cda: float = AERO_X_MODE_CDA,
         x_cla: float = AERO_X_MODE_CLA,
+        drag_scale: float = 1.0,
+        downforce_scale: float = 1.0,
     ):
         self.rho = rho
-        self.z_cda = z_cda
-        self.z_cla = z_cla
-        self.x_cda = x_cda
-        self.x_cla = x_cla
+        self.drag_scale = float(drag_scale)
+        self.downforce_scale = float(downforce_scale)
+        self.z_cda = z_cda * self.drag_scale
+        self.z_cla = z_cla * self.downforce_scale
+        self.x_cda = x_cda * self.drag_scale
+        self.x_cla = x_cla * self.downforce_scale
 
     def calculate_forces(self, speed_ms: float, mode: AeroMode) -> AeroForces:
         """
